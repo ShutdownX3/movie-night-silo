@@ -1,0 +1,40 @@
+{
+  "plugin_id": "community.movie-night",
+  "version": "0.1.0",
+  "checksum": "__CHECKSUM__",
+  "silo_api_version": "v1",
+  "category": "Family",
+  "supported_platforms": [
+    {
+      "os": "linux",
+      "arch": "amd64"
+    }
+  ],
+  "capabilities": [
+    {
+      "type": "http_routes.v1",
+      "id": "movie-night",
+      "display_name": "Movie Night",
+      "description": "Authenticated Movie Night page."
+    }
+  ],
+  "http_routes": [
+    {
+      "id": "movie-night-home",
+      "method": "GET",
+      "path": "/movie-night",
+      "access": "authenticated",
+      "navigable": true,
+      "navigation_label": "Movie Night",
+      "navigation_kind": "user"
+    }
+  ],
+  "presentation": {
+    "display_name": "Movie Night",
+    "summary": "A family movie night companion for Silo.",
+    "description_markdown": "Developer preview for verifying authenticated plugin navigation. This release does not change library data or record viewing history.",
+    "setup_markdown": "Install and enable the plugin, select a household profile, then open Movie Night under Apps in the Silo web sidebar.",
+    "publisher_name": "Movie Night community project",
+    "license_spdx": "NOASSERTION"
+  }
+}
