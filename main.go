@@ -33,7 +33,7 @@ var fontExt []byte
 //go:embed web/fonts/LICENSE
 var fontLicense []byte
 
-const version = "0.3.1"
+const version = "0.3.2"
 
 var page = template.Must(template.New("movie-night").Parse(pageHTML))
 

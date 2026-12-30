@@ -5,7 +5,7 @@ const fs = require("node:fs");
  const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium", headless:true,args:["--no-sandbox"]});
  try {
   const page = await browser.newPage({viewport:{width:1200,height:800}});
-  const film = {content_id:"movie:heat-1995",type:"movie",title:"Heat",year:1995,content_rating:"R",runtime:170,overview:"A crime drama",genres:["Crime"]};
+  const film = {content_id:"movie-tmdb-949",type:"movie",title:"Heat",year:1995,content_rating:"R",runtime:170,overview:"A crime drama",genres:["Crime"]};
   const root = "/api/v2/plugin-content/plugins/42/";
   const origin = "https://silo.test";
   let profile = "p1", account = "7", catalogCalls = 0, lastQuery = "", errors = [], configured = false, revision = 0, saves = 0;
@@ -37,7 +37,7 @@ const fs = require("node:fs");
       assert.ok(configured);assert.equal(req.method(),"GET");
       if(url.searchParams.get("id"))return send({...film,overview:"Verified movie synopsis"});
       catalogCalls++; lastQuery = url.searchParams.get("q");
-      if (url.searchParams.get("cursor")) return send({items:[{...film,content_id:"movie:alien",title:"Alien"}],total:2,page:{has_more:false}});
+      if (url.searchParams.get("cursor")) return send({items:[{...film,content_id:"movie-tmdb-348",title:"Alien"}],total:2,page:{has_more:false}});
       return send({items:[film],total:2,page:{has_more:true,next_cursor:"next-token"}});
     }
     return route.fulfill({status:404});

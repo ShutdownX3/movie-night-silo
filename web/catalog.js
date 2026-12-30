@@ -17,8 +17,9 @@
     } catch { return ""; }
   }
   function detailPath(id) {
-    // Preserve the native colon delimiter; reject path separators and noncanonical segments.
-    if (typeof id !== "string" || !/^movie:[A-Za-z0-9._~:-]+$/.test(id)) return "";
+    // Native Silo uses provider-based IDs and an opaque local fallback.
+    // Preserve the exact ID; allow only known URL-safe formats.
+    if (typeof id !== "string" || id.length > 180 || id.trim() !== id || !/^(?:movie-(?:tmdb|tvdb)-[0-9]+|movie-imdb-tt[0-9]+|local-[0-9a-f]{28}|movie:[A-Za-z0-9._~:-]+)$/.test(id)) return "";
     return "/api/v2/catalog/items/" + id;
   }
   function playbackPath(id) {
@@ -222,7 +223,7 @@
   async function chooseFromCatalog(movie, revision=household?.revision) {
     if(!household?.family.length){setText("summary","Set up your household before choosing a movie.");$("household").scrollIntoView({behavior:"smooth"});return;}
     const ref=movieReference(movie);
-    if(!ref){setText("summary","Silo returned an unsupported movie identifier. Please send a screenshot of the result.");return;}
+    if(!ref){setText("summary","Silo returned an unsupported movie identifier or title. No selection was saved.");return;}
     if(household.selected && household.selected.id!==ref.id && !confirm("Replace the current featured movie?"))return;
     if(await mutate("select",{movie:ref},revision)){if($("details").open)$("details").close();$("household").scrollIntoView({behavior:"smooth"});}
   }

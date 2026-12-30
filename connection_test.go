@@ -23,8 +23,14 @@ func (f fakeCatalog) Read(_ context.Context, v httproute.Viewer, key, path strin
 	if path == "/api/v2/account/me" {
 		return map[string]any{"id": f.account}, nil
 	}
-	movie := map[string]any{"type": "movie", "content_id": "movie:heat", "title": "Heat", "year": 1995, "poster_url": "/api/v2/artwork/id?sig=test", "secret": "do not return"}
-	if path == "/api/v2/catalog/items/movie:heat" {
+	movie := map[string]any{"type": "movie", "content_id": "movie-tmdb-949", "title": "Heat", "year": 1995, "poster_url": "/api/v2/artwork/id?sig=test", "secret": "do not return"}
+	if path == "/api/v2/catalog/items/local-0123456789abcdef0123456789ab" {
+		return map[string]any{"type": "movie", "content_id": "local-0123456789abcdef0123456789ab", "title": "Local film"}, nil
+	}
+	if path == "/api/v2/catalog/items/local-0123456789abcdef0123456789ac" {
+		return map[string]any{"type": "series", "content_id": "local-0123456789abcdef0123456789ac", "title": "Local series"}, nil
+	}
+	if path == "/api/v2/catalog/items/movie-tmdb-949" {
 		return movie, nil
 	}
 	if path == "/api/v2/catalog" {
@@ -66,7 +72,7 @@ func TestConnectionLifecycle(t *testing.T) {
 	if code != 200 || !strings.Contains(raw, "Heat") || strings.Contains(raw, "do not return") || strings.Contains(raw, "sa_test_key") || strings.Contains(raw, "series") {
 		t.Fatal(code, raw)
 	}
-	code, raw, _ = connReq(t, r, "GET", "/movie-night-catalog", "7", "p", nil, map[string]any{"id": "movie:heat"})
+	code, raw, _ = connReq(t, r, "GET", "/movie-night-catalog", "7", "p", nil, map[string]any{"id": "movie-tmdb-949"})
 	if code != 200 || !strings.Contains(raw, "Heat") {
 		t.Fatal(code, raw)
 	}
@@ -122,5 +128,48 @@ func TestLoopbackAndArtwork(t *testing.T) {
 	normalizeArtwork(m, "http://127.0.0.1:8080", "https://silo.example")
 	if m["poster_url"] != "/api/v2/artwork/id?sig=test" || m["backdrop_url"] != nil {
 		t.Fatal(m)
+	}
+}
+
+func TestCurrentMovieIDsAndLocalTypeCheck(t *testing.T) {
+	for _, id := range []string{"movie-tmdb-949", "movie-imdb-tt0113277", "movie-tvdb-123", "movie:old", "local-0123456789abcdef0123456789ab"} {
+		if !validateMovie(&movieRef{ID: id, Title: "Film"}) {
+			t.Fatal("valid ID rejected", id)
+		}
+	}
+	for _, id := range []string{"movie-tmdb-foo", "movie-imdb-123", "series-tvdb-123", "local-123", "movie-tmdb-949/evil", "movie-tmdb-949\n", "movie:../evil", "movie:foo?bar"} {
+		if validateMovie(&movieRef{ID: id, Title: "Film"}) {
+			t.Fatal("invalid ID accepted", id)
+		}
+	}
+	r := routes{store: newMemoryStore(), catalog: fakeCatalog{account: "7"}}
+	s := mustState(t, r, "7", "primary")
+	s = mustAction(t, r, s, stateAction{Action: "configure", Family: []string{"A", "B"}})
+	local := stateAction{Action: "select", Movie: &movieRef{ID: "local-0123456789abcdef0123456789ab", Title: "Local film"}}
+	if code, _ := sendAction(t, r, s, local); code != 422 {
+		t.Fatal("unverified local", code)
+	}
+	_, _, c := connReq(t, r, "GET", "/movie-night-connection", "7", "primary", nil, nil)
+	code, _, _ := connReq(t, r, "POST", "/movie-night-connection-action", "7", "primary", connectionAction{Action: "save", Key: "sa_test_key", CSRF: c.CSRF, Revision: &c.Revision}, nil)
+	if code != 200 {
+		t.Fatal(code)
+	}
+	for _, id := range []string{"local-0123456789abcdef0123456789ac", "local-0123456789abcdef0123456789ad"} {
+		code, _, _ := connReq(t, r, "GET", "/movie-night-catalog", "7", "primary", nil, map[string]any{"id": id})
+		if code != 404 {
+			t.Fatal(id, code)
+		}
+		code, _ = sendAction(t, r, s, stateAction{Action: "select", Movie: &movieRef{ID: id, Title: "Not a movie"}})
+		if code == 200 {
+			t.Fatal("invalid local selection saved", id)
+		}
+	}
+	s = mustAction(t, r, s, local)
+	if s.Selected.ID != local.Movie.ID {
+		t.Fatal(s)
+	}
+	s = mustAction(t, r, s, stateAction{Action: "watched"})
+	if s.History[0].Movie.ID != local.Movie.ID {
+		t.Fatal(s)
 	}
 }

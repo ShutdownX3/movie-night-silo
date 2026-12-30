@@ -84,14 +84,14 @@ func TestHouseholdWorkflow(t *testing.T) {
 	if s.Picker != "Alex" || s.Revision != 1 {
 		t.Fatal(s)
 	}
-	s = mustAction(t, r, s, stateAction{Action: "select", Movie: &movieRef{ID: "movie:heat", Title: "Heat", Year: 1995}})
+	s = mustAction(t, r, s, stateAction{Action: "select", Movie: &movieRef{ID: "movie-tmdb-949", Title: "Heat", Year: 1995}})
 	if s.Selected == nil || s.Selected.Title != "Heat" {
 		t.Fatal(s)
 	}
 	// Recreate the plugin handler; read from the persisted store, not memory.
 	r = routes{store: store}
 	saved := mustState(t, r, "7", "primary")
-	if saved.Revision != s.Revision || saved.Selected.ID != "movie:heat" {
+	if saved.Revision != s.Revision || saved.Selected.ID != "movie-tmdb-949" {
 		t.Fatal(saved)
 	}
 	if code, _ := sendAction(t, r, s, stateAction{Action: "picker", Picker: "Sam"}); code != 422 {
@@ -110,7 +110,7 @@ func TestHouseholdWorkflow(t *testing.T) {
 	if s.CanUndo {
 		t.Fatal("editing picker must invalidate undo")
 	}
-	s = mustAction(t, r, s, stateAction{Action: "select", Movie: &movieRef{ID: "movie:alien", Title: "Alien"}})
+	s = mustAction(t, r, s, stateAction{Action: "select", Movie: &movieRef{ID: "movie-tmdb-348", Title: "Alien"}})
 	s = mustAction(t, r, s, stateAction{Action: "watched"})
 	if s.Picker != "Alex" || len(s.History) != 2 {
 		t.Fatal(s)

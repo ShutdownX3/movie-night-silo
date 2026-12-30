@@ -16,8 +16,10 @@ test("image URLs use only the signed native same-origin artwork route", () => {
   for (const image of ["https://elsewhere.example/api/v2/artwork/a", "//elsewhere.example/a", "javascript:alert(1)", "/api/v2/catalog", "https://a:b@silo.example/api/v2/artwork/a"]) assert.equal(imageTarget(image,origin), "");
 });
 test("detail paths use canonical movie ids only", () => {
-  assert.equal(detailPath("movie:heat-1995"), "/api/v2/catalog/items/movie:heat-1995");
-  for (const id of ["series:abc","movie:../a","movie:%2f","movie:foo?x=1","movie:foo#bar",null]) assert.equal(detailPath(id),"");
+  for (const id of ["movie-tmdb-949","movie-imdb-tt0113277","movie-tvdb-123","local-0123456789abcdef0123456789ab","movie:heat-1995"]) {
+    assert.equal(detailPath(id), "/api/v2/catalog/items/"+id);
+  }
+  for (const id of ["series:abc","movie:../a","movie:%2f","movie:foo?x=1","movie:foo#bar","movie-tmdb-123/evil","movie-tmdb-123\n","movie-tmdb-abc","movie-imdb-123","series-tvdb-123","local-123","local-0123456789abcdef0123456789ag","movie:"+"a".repeat(181),null]) assert.equal(detailPath(id),"");
 });
 test("viewer context must match BOTH account and profile", () => {
   assert.equal(matchesContext({account_id:"7",profile_id:"p1"},"7","p1"),true);
@@ -33,6 +35,8 @@ test("catalog strips nonmovie or malformed entries", () => {
 });
 test("native playback path starts from beginning; invalid movie IDs rejected", () => {
  const {playbackPath,movieReference}=require("../web/catalog.js");
+ assert.equal(playbackPath("movie-tmdb-949"),"/watch/movie-tmdb-949?restart=1");
+ assert.deepEqual(movieReference({content_id:"movie-tmdb-949",title:"Heat",year:1995}),{id:"movie-tmdb-949",title:"Heat",year:1995});
  assert.equal(playbackPath("movie:heat-1995"),"/watch/movie%3Aheat-1995?restart=1");
  assert.equal(playbackPath("movie:../a"),"");
  assert.deepEqual(movieReference({content_id:"movie:heat",title:" Heat ",year:1995}),{id:"movie:heat",title:"Heat",year:1995});

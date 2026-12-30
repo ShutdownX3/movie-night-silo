@@ -29,7 +29,11 @@ import (
 const schemaVersion = 1
 const maxHistory = 500
 
-var validMovieID = regexp.MustCompile(`^movie:[A-Za-z0-9._~:-]+$`)
+// Native Silo SchemeVersion 1 IDs use hyphens, not the colon-delimited
+// examples in the catalog API documentation. Local IDs have no media type;
+// their type must be confirmed via the catalog before accepting selection.
+// Keep the previous formats readable for persisted household records.
+var validMovieID = regexp.MustCompile(`^(movie-(tmdb|tvdb)-[0-9]+|movie-imdb-tt[0-9]+|local-[0-9a-f]{28}|movie:[A-Za-z0-9._~:-]+)$`)
 var csrfSecret = func() []byte {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
@@ -282,6 +286,25 @@ func (r routes) handleState(ctx context.Context, req *pluginv1.HandleHTTPRequest
 	next, err := transition(s, a, time.Now())
 	if err != nil {
 		return stateError(422, err.Error())
+	}
+	// The local namespace is shared by all kinds of media. Verify the
+	// requested item's identity and type before persisting a local selection.
+	if a.Action == "select" && strings.HasPrefix(a.Movie.ID, "local-") {
+		credential, err := store.ReadInstanceStateVersion(ctx, connectionKey(v))
+		if err != nil {
+			return stateError(503, "Could not read your saved catalog connection.")
+		}
+		conn, err := decodeConnection(credential)
+		if err != nil || conn.Key == "" {
+			return stateError(422, "Connect your Silo catalog before selecting a local movie.")
+		}
+		item, err := r.getCatalog().Read(ctx, v, conn.Key, "/api/v2/catalog/items/"+a.Movie.ID, nil)
+		if err != nil {
+			return nativeFailure(err)
+		}
+		if item["type"] != "movie" || item["content_id"] != a.Movie.ID {
+			return stateError(422, "Silo did not confirm this local item is a movie.")
+		}
 	}
 	raw, err := json.Marshal(next)
 	if err != nil {
