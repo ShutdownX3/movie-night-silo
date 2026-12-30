@@ -24,7 +24,16 @@ var pageHTML string
 //go:embed web/catalog.js
 var catalogJS []byte
 
-const version = "0.3.0"
+//go:embed web/fonts/latin.woff2
+var fontLatin []byte
+
+//go:embed web/fonts/latin-ext.woff2
+var fontExt []byte
+
+//go:embed web/fonts/LICENSE
+var fontLicense []byte
+
+const version = "0.3.1"
 
 var page = template.Must(template.New("movie-night").Parse(pageHTML))
 
@@ -35,7 +44,8 @@ type pageData struct {
 
 type routes struct {
 	pluginv1.UnimplementedHttpRoutesServer
-	store versionedStore
+	store   versionedStore
+	catalog localCatalog
 }
 
 func response(status int, mime string, body []byte) *pluginv1.HandleHTTPResponse {
@@ -63,6 +73,14 @@ func (r routes) Handle(ctx context.Context, req *pluginv1.HandleHTTPRequest) (*p
 		return response(http.StatusUnauthorized, "text/plain; charset=utf-8", []byte("Sign in through Silo to open Movie Night.")), nil
 	}
 	switch req.GetPath() {
+	case "/movie-night-connection", "/movie-night-connection-action", "/movie-night-catalog":
+		return r.handleConnection(ctx, req, viewer), nil
+	case "/movie-night-font.woff2":
+		return response(http.StatusOK, "font/woff2", fontLatin), nil
+	case "/movie-night-font-license.txt":
+		return response(http.StatusOK, "text/plain; charset=utf-8", fontLicense), nil
+	case "/movie-night-font-ext.woff2":
+		return response(http.StatusOK, "font/woff2", fontExt), nil
 	case "/movie-night-state", "/movie-night-action":
 		return r.handleState(ctx, req, viewer), nil
 	case "/movie-night.js":

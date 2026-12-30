@@ -303,9 +303,9 @@ func (r routes) handleState(ctx context.Context, req *pluginv1.HandleHTTPRequest
 // Check that the required method and path match before entering the state handler.
 func routeMethod(path string) string {
 	switch path {
-	case "/movie-night", "/movie-night.js", "/movie-night-context", "/movie-night-state":
+	case "/movie-night", "/movie-night.js", "/movie-night-context", "/movie-night-state", "/movie-night-connection", "/movie-night-catalog", "/movie-night-font.woff2", "/movie-night-font-ext.woff2", "/movie-night-font-license.txt":
 		return http.MethodGet
-	case "/movie-night-action":
+	case "/movie-night-action", "/movie-night-connection-action":
 		return http.MethodPost
 	default:
 		return ""

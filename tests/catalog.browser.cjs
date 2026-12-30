@@ -8,7 +8,7 @@ const fs = require("node:fs");
   const film = {content_id:"movie:heat-1995",type:"movie",title:"Heat",year:1995,content_rating:"R",runtime:170,overview:"A crime drama",genres:["Crime"]};
   const root = "/api/v2/plugin-content/plugins/42/";
   const origin = "https://silo.test";
-  let profile = "p1", account = "7", catalogCalls = 0, lastQuery = "", errors = [];
+  let profile = "p1", account = "7", catalogCalls = 0, lastQuery = "", errors = [], configured = false, revision = 0, saves = 0;
   page.on("pageerror", e => errors.push(e.message));
   await page.route(origin+"/**", async route => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname;
@@ -22,22 +22,29 @@ const fs = require("node:fs");
       assert.equal(req.headers().authorization, undefined);
       return send({schema:1, family:["Alex","Jamie"],picker:"Alex",selected:null,history:[],can_undo:false,revision:1,csrf:"mock"});
     }
-    assert.equal(req.headers().authorization,"Bearer sa_example_test");
-    assert.equal(req.headers()["x-profile-id"],"p1");
-    assert.equal(req.method(),"GET");
-    if (path === "/api/v2/account/me") return send({id:account});
-    if (path === "/api/v2/catalog") {
+    assert.equal(req.headers().authorization,undefined);
+    if (path === "/api/v2/theme/branding") return send({accent_color:"#39ff14"});
+    if (path === root+"movie-night-connection") return send({configured,revision,csrf:"mock-connection"});
+    if (path === root+"movie-night-connection-action") {
+      const a=req.postDataJSON();
+      assert.equal(a.csrf,"mock-connection");assert.equal(a.revision,revision);
+      if(a.action==="save" && account!=="7")return route.fulfill({status:403,json:{error:"This API key belongs to a different Silo account."}});
+      if(a.action==="save"){assert.equal(a.key,"sa_example_test");configured=true;saves++;}
+      else if(a.action==="forget")configured=false;
+      return send({configured,revision:++revision,csrf:"mock-connection"});
+    }
+    if (path === root+"movie-night-catalog") {
+      assert.ok(configured);assert.equal(req.method(),"GET");
+      if(url.searchParams.get("id"))return send({...film,overview:"Verified movie synopsis"});
       catalogCalls++; lastQuery = url.searchParams.get("q");
-      assert.equal(url.searchParams.get("type"),"movie");
       if (url.searchParams.get("cursor")) return send({items:[{...film,content_id:"movie:alien",title:"Alien"}],total:2,page:{has_more:false}});
       return send({items:[film],total:2,page:{has_more:true,next_cursor:"next-token"}});
     }
-    if (path === "/api/v2/catalog/items/movie:heat-1995") return send({...film,overview:"Verified movie synopsis"});
     return route.fulfill({status:404});
   });
   await page.goto(origin+root+"movie-night");
   await page.getByLabel("Silo read-only API key").fill("sa_example_test");
-  await page.getByRole("button",{name:"Connect",exact:true}).click();
+  await page.getByRole("button",{name:"Save & connect",exact:true}).click();
   await page.getByRole("button",{name:/Heat/}).waitFor();
   await page.getByRole("button",{name:/Heat/}).click();
   await page.getByText("Verified movie synopsis").waitFor();
@@ -50,6 +57,9 @@ const fs = require("node:fs");
   await page.getByRole("button",{name:"Search",exact:true}).click();
   await page.getByRole("button",{name:/Heat/}).waitFor();
   assert.equal(lastQuery,"Heat"); assert.ok(catalogCalls>=4);
+  await page.reload();
+  await page.getByRole("button",{name:/Heat/}).waitFor();
+  assert.equal(saves,1);
   await page.screenshot({path:"/tmp/movie-night-browser.png"});
   // Changed Silo profile must clear visible results before another request.
   profile = "p2";
@@ -57,9 +67,10 @@ const fs = require("node:fs");
   await page.getByText("The active Silo account or profile changed.",{exact:false}).waitFor();
   assert.equal(await page.locator("#grid").count(),1);
   assert.equal(await page.locator("#grid button").count(),0);
-  profile = "p1"; account = "8";
+  profile = "p1"; account = "8"; configured=false;
+  await page.reload();
   await page.getByLabel("Silo read-only API key").fill("sa_example_test");
-  await page.getByRole("button",{name:"Connect",exact:true}).click();
+  await page.getByRole("button",{name:"Save & connect",exact:true}).click();
   await page.getByText("This API key belongs to a different Silo account.").waitFor();
   assert.deepEqual(errors,[]);
   console.log("Mocked browser integration passed: catalog, details, pagination, search, account mismatch and profile switch.");

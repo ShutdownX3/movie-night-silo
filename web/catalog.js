@@ -54,9 +54,12 @@
   if (!app || !app.dataset.profileId || !$("connect-form")) return;
   const accountID = app.dataset.accountId;
   const profileID = app.dataset.profileId;
-  let key = "", generation = 0, requestNumber = 0, detailNumber = 0, connected = false, busy = false;
+  let connection = null, generation = 0, requestNumber = 0, detailNumber = 0, connected = false, busy = false;
   let cursors = [""], page = 0, query = "", sort = "title", nextCursor = "";
   const primary = app.dataset.primary === "true";
+  const connectionURL = new URL("./movie-night-connection", location.href);
+  const connectionActionURL = new URL("./movie-night-connection-action", location.href);
+  const catalogURL = new URL("./movie-night-catalog", location.href);
   const stateURL = new URL("./movie-night-state", location.href);
   const actionURL = new URL("./movie-night-action", location.href);
   let household = null, stateSequence = 0, saving = false, editRevision = null, detailsRevision = null, detailChoice = null, featureSequence = 0, verifiedFeature = "";
@@ -65,7 +68,7 @@
   const setText = (id, value) => { $(id).textContent = value; };
   function reset(message = "") {
     generation++; requestNumber++; detailNumber++;
-    key = ""; connected = false; busy = false;
+    connection = null; connected = false; busy = false;
     $("key").value = "";
     $("connect-button").disabled = false;
     $("catalog").hidden = true; $("connect").hidden = false;
@@ -96,45 +99,102 @@
     catch { throw new AuthorityError("Your Silo plugin session could not be verified. Return to Silo and reopen Movie Night."); }
     if (!matchesContext(context, accountID, profileID)) throw new AuthorityError("The active Silo account or profile changed. Return to Silo and reopen Movie Night.");
   }
+  class CatalogError extends Error { constructor(message,status){super(message);this.status=status;} }
+  async function pluginJSON(url, init = {}) {
+    const response=await fetch(url,{...init,credentials:"same-origin",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(25000)});
+    let data; try {data=await response.json();} catch {throw new CatalogError("Movie Night could not read the response.",response.status);}
+    if(!response.ok)throw new CatalogError(typeof data.error==="string"?data.error:"Movie Night returned HTTP "+response.status+".",response.status);
+    return data;
+  }
   async function api(path, currentGeneration) {
-    if (!key || currentGeneration !== generation) throw new AuthorityError("Connect again.");
+    if (!connected || currentGeneration !== generation) throw new AuthorityError("Connect again.");
     await checkContext();
-    if (!key || currentGeneration !== generation) throw new AuthorityError("Connect again.");
-    const result = await json(path, {credentials:"omit", headers:{Accept:"application/json", Authorization:"Bearer " + key, "X-Profile-Id":profileID}});
+    if (!connected || currentGeneration !== generation) throw new AuthorityError("Connect again.");
+    const target=new URL(catalogURL.href);
+    if(path.startsWith("/api/v2/catalog?")) target.search=path.slice(path.indexOf("?"));
+    else if(path.startsWith("/api/v2/catalog/items/")) target.searchParams.set("id",path.slice("/api/v2/catalog/items/".length));
+    else throw new CatalogError("Unsupported catalog operation.",400);
+    const result=await pluginJSON(target.href,{headers:{Accept:"application/json"}});
     await checkContext();
-    if (!key || currentGeneration !== generation) throw new AuthorityError("Connect again.");
+    if (!connected || currentGeneration !== generation) throw new AuthorityError("Connect again.");
     return result;
   }
-  const message = error => error instanceof AuthorityError ? error.message :
-    error instanceof Error && /^Silo (returned|is rate)/.test(error.message) ? error.message : "Could not read the Silo catalog. Check the connection and try again.";
+  const message=error=>error instanceof AuthorityError||error instanceof CatalogError?error.message:"Could not read the Silo catalog. Check the connection and try again.";
+  function showConnectionError(error) {
+    connected=false; requestNumber++; detailNumber++; featureSequence++; verifiedFeature="";
+    $("catalog").hidden=true; $("connect").hidden=false; empty($("grid")); empty($("detail-art"));
+    if($("details").open)$("details").close();
+    if(primary){$("start-movie").hidden=true;empty($("feature-poster"));}
+    $("forget-connection").hidden=!connection?.configured;
+    setText("connect-status",message(error));
+  }
   function fail(error, expectedGeneration, target) {
     if (expectedGeneration !== generation) return;
     if (error instanceof AuthorityError) reset(error.message);
-    else setText(target, message(error));
+    else if(error instanceof CatalogError && error.status===403)showConnectionError(error);
+    else setText(target,message(error));
   }
-  $("connect-form").addEventListener("submit", async event => {
-    event.preventDefault();
-    if (busy) return;
-    const entered = $("key").value.trim();
-    $("key").value = "";
-    if (!entered.startsWith("sa_") || entered.length > 1024 || /\s/.test(entered)) {
-      setText("connect-status", "Enter a Silo API key beginning with sa_."); return;
-    }
-    key = entered; const g = ++generation; busy = true;
-    $("connect-button").disabled = true; setText("connect-status", "Verifying your account and profile…");
-    try {
-      const account = await api("/api/v2/account/me", g);
-      if (String(account.id) !== accountID) throw new AuthorityError("This API key belongs to a different Silo account.");
-      connected = true; $("connect").hidden = true; $("catalog").hidden = false;
-      $("query").value = ""; $("sort").value = "title"; query = ""; sort = "title"; cursors = [""]; page = 0;
-      if (primary) { await refreshHousehold(); }
-      await loadPage(0);
-    } catch (error) {
-      if (g === generation) reset(message(error));
-    } finally {
-      if (g === generation) { busy = false; $("connect-button").disabled = false; }
-    }
+  async function readConnection(){
+    await checkContext();
+    const status=await pluginJSON(connectionURL.href,{headers:{Accept:"application/json"}});
+    await checkContext();
+    if(typeof status.configured!=="boolean"||!Number.isSafeInteger(status.revision)||typeof status.csrf!=="string")throw new CatalogError("Invalid saved connection response.",502);
+    return status;
+  }
+  async function openCatalog(){
+    connected=true; $("connect").hidden=true; $("catalog").hidden=false;
+    $("query").value=""; $("sort").value="title"; query="";sort="title";cursors=[""];page=0;
+    if(primary)await refreshHousehold();
+    await loadPage(0);
+  }
+  async function initializeConnection(){
+    if(busy)return;busy=true;$("connect-button").disabled=true;
+    const g=++generation;setText("connect-status","Checking saved connection…");
+    try{
+      const status=await readConnection();if(g!==generation)return;
+      connection=status;$("forget-connection").hidden=!status.configured;
+      if(status.configured)await openCatalog();else setText("connect-status","");
+    }catch(error){if(g===generation){if(error instanceof AuthorityError)reset(error.message);else showConnectionError(error);}}
+    finally{if(g===generation){busy=false;$("connect-button").disabled=false;}}
+  }
+  $("connect-form").addEventListener("submit",async event=>{
+    event.preventDefault();if(busy)return;
+    const entered=$("key").value.trim();$("key").value="";
+    if(!entered.startsWith("sa_")||entered.length>1024||/\s/.test(entered)){setText("connect-status","Enter a Silo API key beginning with sa_.");return;}
+    const g=++generation;busy=true;$("connect-button").disabled=true;setText("connect-status","Verifying and saving your connection…");
+    try{
+      const status=await readConnection();if(g!==generation)return;
+      const next=await pluginJSON(connectionActionURL.href,{method:"POST",headers:{Accept:"application/json","Content-Type":"application/json"},body:JSON.stringify({action:"save",key:entered,revision:status.revision,csrf:status.csrf})});
+      await checkContext();if(g!==generation)return;
+      connection=next;await openCatalog();
+    }catch(error){if(g===generation){if(error instanceof AuthorityError)reset(error.message);else showConnectionError(error);}}
+    finally{if(g===generation){busy=false;$("connect-button").disabled=false;}}
   });
+  async function forgetConnection(){
+    if(busy||!confirm("Forget the saved Silo key for this profile?"))return;
+    const g=++generation;busy=true;
+    try{
+      const status=await readConnection();if(g!==generation)return;
+      await pluginJSON(connectionActionURL.href,{method:"POST",headers:{Accept:"application/json","Content-Type":"application/json"},body:JSON.stringify({action:"forget",revision:status.revision,csrf:status.csrf})});
+      await checkContext();if(g!==generation)return;
+      reset("Saved connection removed. Enter a key to reconnect."); if(primary)refreshHousehold();
+    }catch(error){if(g===generation){showConnectionError(error);}}
+    finally{busy=false;}
+  }
+  $("forget-connection").addEventListener("click",forgetConnection);
+  function applyBrandAccent(raw) {
+    if(typeof raw!=="string"||!/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(raw))return;
+    let hex=raw.toLowerCase();if(hex.length===4)hex="#"+[...hex.slice(1)].map(c=>c+c).join("");
+    const rgb=value=>[1,3,5].map(i=>parseInt(value.slice(i,i+2),16));
+    const lum=value=>rgb(value).map(c=>{c/=255;return c<=.04045?c/12.92:((c+.055)/1.055)**2.4;}).reduce((sum,c,i)=>sum+c*[.2126,.7152,.0722][i],0);
+    const ratio=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+    const dark="#141417",light="#ffffff",label=ratio(hex,dark)>=4.5?dark:ratio(hex,light)>=4.5?light:"#000000";
+    const surface=document.documentElement.dataset.theme==="light"?"#ffffff":"#28282e";
+    let text=hex;const target=surface==="#ffffff"?[0,0,0]:[255,255,255];
+    for(let i=0;i<=20&&ratio(text,surface)<4.5;i++)text="#"+rgb(hex).map((v,j)=>Math.round(v+(target[j]-v)*i/20).toString(16).padStart(2,"0")).join("");
+    const style=document.documentElement.style;style.setProperty("--accent",hex);style.setProperty("--accent-text",text);style.setProperty("--on-accent",label);
+  }
+  fetch("/api/v2/theme/branding",{credentials:"omit",cache:"no-store",redirect:"error"}).then(r=>r.ok?r.json():null).then(d=>applyBrandAccent(d?.accent_color)).catch(()=>{});
   function addImage(container, raw, title, eager = false) {
     const url = imageTarget(raw, location.origin);
     if (!url) return false;
@@ -151,7 +211,20 @@
     const title = document.createElement("strong"); title.textContent = movie.title;
     const info = document.createElement("small"); info.textContent = metadata(movie);
     b.append(poster, title, info); b.addEventListener("click", () => showDetails(movie));
-    return b;
+    const entry=document.createElement("div"); entry.className="movie-entry"; entry.append(b);
+    if(primary){
+      const choose=document.createElement("button");choose.type="button";choose.className="primary select-card";choose.textContent="Select movie";
+      choose.setAttribute("aria-label","Select "+movie.title+" for Movie Night");
+      choose.addEventListener("click",()=>chooseFromCatalog(movie));entry.append(choose);
+    }
+    return entry;
+  }
+  async function chooseFromCatalog(movie, revision=household?.revision) {
+    if(!household?.family.length){setText("summary","Set up your household before choosing a movie.");$("household").scrollIntoView({behavior:"smooth"});return;}
+    const ref=movieReference(movie);
+    if(!ref){setText("summary","Silo returned an unsupported movie identifier. Please send a screenshot of the result.");return;}
+    if(household.selected && household.selected.id!==ref.id && !confirm("Replace the current featured movie?"))return;
+    if(await mutate("select",{movie:ref},revision)){if($("details").open)$("details").close();$("household").scrollIntoView({behavior:"smooth"});}
   }
   async function loadPage(targetPage) {
     if (!connected) return;
@@ -169,7 +242,7 @@
       nextCursor = payload.page?.has_more && typeof payload.page.next_cursor === "string" && payload.page.next_cursor !== cursors[page] ? payload.page.next_cursor : "";
       cursors.length = page + 1;
       const total = Number.isSafeInteger(payload.total) && payload.total_exact !== false ? payload.total : null;
-      setText("summary", movies.length ? (total !== null ? total.toLocaleString() + " movies" : movies.length + " movies on this page") : "No movies found. Try another search.");
+      setText("summary", movies.length ? (total !== null ? total.toLocaleString() + " movies" : movies.length + (movies.length===1?" movie on this page":" movies on this page")) : "No movies found. Try another search.");
       $("paging").hidden = page === 0 && !nextCursor;
       $("previous").disabled = page === 0; $("next").disabled = !nextCursor;
       setText("page-number", "Page " + (page + 1));
@@ -181,7 +254,7 @@
   $("clear-search").addEventListener("click", () => { $("query").value = ""; search(); });
   $("next").addEventListener("click", () => { if (nextCursor) { cursors[page + 1] = nextCursor; loadPage(page + 1); } });
   $("previous").addEventListener("click", () => { if (page > 0) loadPage(page - 1); });
-  $("disconnect").addEventListener("click", () => { reset("Disconnected. Your API key has been cleared."); if(primary) refreshHousehold(); });
+  $("disconnect").addEventListener("click",forgetConnection);
   $("close-details").addEventListener("click", () => $("details").close());
   $("details").addEventListener("close", () => { detailNumber++; detailChoice = null; if(primary) $("choose-movie").hidden=true; empty($("detail-art")); $("detail-art").hidden = true; });
   function detail(movie) {
@@ -201,6 +274,7 @@
       await checkContext();
       if (g !== generation || r !== detailNumber) return;
       detail(movie); if (!$("details").open) $("details").showModal();
+      if(primary && household?.family.length && detailsRevision!==null && movieReference(movie)){detailChoice=movieReference(movie);$("choose-movie").hidden=false;}
       const path = detailPath(movie.content_id);
       if (!path) return;
       setText("overview", "Loading movie details…");
@@ -365,7 +439,7 @@
     $("picker-form").addEventListener("submit",e=>{e.preventDefault();mutate("picker",{picker:$("picker-select").value});});
     $("browse-movies").addEventListener("click",()=>{(connected?$("query"):$("key")).focus(); (connected?$("catalog"):$("connect")).scrollIntoView({behavior:"smooth"});});
     $("choose-movie").addEventListener("click",async ()=>{
-      if(detailChoice && await mutate("select",{movie:detailChoice},detailsRevision)){if($("details").open)$("details").close();$("household").scrollIntoView({behavior:"smooth"});}
+      if(detailChoice)await chooseFromCatalog({content_id:detailChoice.id,title:detailChoice.title,year:detailChoice.year},detailsRevision);
     });
     $("clear-feature").addEventListener("click",()=>{if(confirm("Clear the featured movie?"))mutate("clear");});
     $("mark-watched").addEventListener("click",()=>{if(confirm("Mark this movie watched and advance the rotation?"))mutate("watched");});
@@ -383,6 +457,7 @@
     const g = generation;
     try { await checkContext(); if(primary && g===generation && !saving && $("family-editor").hidden) refreshHousehold(); } catch (error) { if (g === generation) reset(message(error)); }
   }
+  initializeConnection();
   setInterval(revalidate, 45000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) revalidate(); });
   window.addEventListener("pagehide", () => reset());
