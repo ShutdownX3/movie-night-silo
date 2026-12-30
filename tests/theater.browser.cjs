@@ -36,7 +36,11 @@ const fs=require("fs"),assert=require("node:assert/strict");
   assert.equal(await p.locator("#featured").evaluate(el=>getComputedStyle(el).backgroundColor),"rgba(0, 0, 0, 0)");
   assert.equal(await p.locator("#cinema-backdrop").evaluate(el=>getComputedStyle(el,"::before").filter),"blur(2px)");
  };
- await assertBackdrop();
+ const assertFeatureGap=async()=>{
+  const gap=await p.evaluate(()=>document.querySelector(".marquee-frame").getBoundingClientRect().top-document.querySelector(".household-top").getBoundingClientRect().bottom);
+  assert.ok(gap>=16&&gap<=36,"Expected tight heading-to-poster spacing; got "+gap);
+ };
+ await assertBackdrop();await assertFeatureGap();
  assert.equal(await p.locator("#cinema-backdrop").getAttribute("data-background"),"deco");
  const closedHeight=(await p.locator("#cinema-backdrop").boundingBox()).height;
  if(process.env.MOVIE_NIGHT_SCREENSHOTS)await p.screenshot({path:process.env.MOVIE_NIGHT_SCREENSHOTS+"/deco.png"});
@@ -54,9 +58,10 @@ const fs=require("fs"),assert=require("node:assert/strict");
  assert.equal(await p.locator("#cinema-backdrop").evaluate(el=>el.style.getPropertyValue("--scene-dim")),"0.63");await p.locator("#scene-frame").selectOption("classic");
  await p.locator("#scene-preset-name").fill("Palace");await p.locator("#scene-save-preset").click();
  await p.getByText("Scene preferences saved.").waitFor();assert.equal(state.scene.presets[0].name,"Palace");
- await p.locator("#scene-cancel").click();if(process.env.MOVIE_NIGHT_SCREENSHOTS)await p.screenshot({path:process.env.MOVIE_NIGHT_SCREENSHOTS+"/classic.png"});
- await p.setViewportSize({width:390,height:844});await assertBackdrop();if(process.env.MOVIE_NIGHT_SCREENSHOTS)await p.screenshot({path:process.env.MOVIE_NIGHT_SCREENSHOTS+"/mobile.png",fullPage:true});
+ await p.locator("#scene-cancel").click();await assertFeatureGap();if(process.env.MOVIE_NIGHT_SCREENSHOTS)await p.screenshot({path:process.env.MOVIE_NIGHT_SCREENSHOTS+"/classic.png"});
+ await p.setViewportSize({width:800,height:900});await assertBackdrop();await assertFeatureGap();
+ await p.setViewportSize({width:390,height:844});await assertBackdrop();await assertFeatureGap();if(process.env.MOVIE_NIGHT_SCREENSHOTS)await p.screenshot({path:process.env.MOVIE_NIGHT_SCREENSHOTS+"/mobile.png",fullPage:true});
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
- assert.deepEqual(errors,[]); console.log("Real Chromium: full-bleed backdrop at 2048px and phone widths, dynamic backdrop height, live background and dim controls, six frame switches, scene save, no horizontal overflow.");
+ assert.deepEqual(errors,[]); console.log("Real Chromium: compact heading-to-poster gap and full-bleed backdrop at desktop, tablet and phone widths, dynamic backdrop height, live background and dim controls, six frame switches, scene save, no horizontal overflow.");
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1)});
