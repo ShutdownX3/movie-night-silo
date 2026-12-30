@@ -1,6 +1,6 @@
 {
   "plugin_id": "community.movie-night",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "checksum": "__CHECKSUM__",
   "silo_api_version": "v1",
   "category": "Family",
@@ -15,7 +15,7 @@
       "type": "http_routes.v1",
       "id": "movie-night",
       "display_name": "Movie Night",
-      "description": "Authenticated Movie Night page."
+      "description": "Authenticated, read-only Movie Night catalog browser."
     }
   ],
   "http_routes": [
@@ -27,13 +27,25 @@
       "navigable": true,
       "navigation_label": "Movie Night",
       "navigation_kind": "user"
+    },
+    {
+      "id": "movie-night-script",
+      "method": "GET",
+      "path": "/movie-night.js",
+      "access": "authenticated"
+    },
+    {
+      "id": "movie-night-context",
+      "method": "GET",
+      "path": "/movie-night-context",
+      "access": "authenticated"
     }
   ],
   "presentation": {
     "display_name": "Movie Night",
     "summary": "A family movie night companion for Silo.",
-    "description_markdown": "Developer preview for verifying authenticated plugin navigation. This release does not change library data or record viewing history.",
-    "setup_markdown": "Install and enable the plugin, select a household profile, then open Movie Night under Apps in the Silo web sidebar.",
+    "description_markdown": "Read-only movie library browser with search, posters, movie details and profile-aware Silo catalog access.",
+    "setup_markdown": "Open Movie Night from the Silo sidebar with a selected profile. Connect a dedicated Silo catalog:read API key to browse movies. The key stays in the browser tab and is not persisted.",
     "publisher_name": "Movie Night community project",
     "license_spdx": "NOASSERTION"
   }

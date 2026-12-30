@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 
@@ -14,12 +15,17 @@ func TestManifest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(m.GetHttpRoutes()) != 1 || len(m.GetCapabilities()) != 1 {
+	if len(m.GetHttpRoutes()) != 3 || len(m.GetCapabilities()) != 1 {
 		t.Fatal("unexpected manifest routes/capabilities")
 	}
 	d := m.GetHttpRoutes()[0]
 	if d.GetPath() != "/movie-night" || d.GetAccess() != "authenticated" || !d.GetNavigable() || d.GetNavigationKind() != "user" || d.GetMethod() != "GET" {
 		t.Fatal("unexpected navigation descriptor")
+	}
+	for _, route := range m.GetHttpRoutes() {
+		if route.GetAccess() != "authenticated" || route.GetMethod() != "GET" {
+			t.Fatal("route must be authenticated and read-only")
+		}
 	}
 	if m.GetCapabilities()[0].GetType() != "http_routes.v1" {
 		t.Fatal("unexpected capability")
@@ -39,6 +45,9 @@ func TestRoute(t *testing.T) {
 		{"profile", "GET", "/movie-night", map[string]string{"X-Silo-User-Id": "7", "X-Silo-Profile-Id": "p1", "X-Silo-Profile-Name": "Jamie", "X-Silo-Theme": "light"}, 200, "Jamie", "No profile selected"},
 		{"primary-profile", "GET", "/movie-night", map[string]string{"X-Silo-User-Id": "7", "X-Silo-Profile-Id": "p1", "X-Silo-Profile-Name": "Alex", "X-Silo-Profile-Primary": "true"}, 200, "(primary)", "No profile selected"},
 		{"escape", "GET", "/movie-night", map[string]string{"X-Silo-User-Id": "7", "X-Silo-User-Name": "<script>alert(1)</script>"}, 200, "&lt;script&gt;", "<script>alert(1)</script>"},
+		{"script", "GET", "/movie-night.js", map[string]string{"X-Silo-User-Id": "7"}, 200, "catalogParams", "Sign in"},
+		{"anonymous-context", "GET", "/movie-night-context", nil, 401, "Sign in", "account_id"},
+		{"context", "GET", "/movie-night-context", map[string]string{"X-Silo-User-Id": "7", "X-Silo-Profile-Id": "p1"}, 200, `"profile_id":"p1"`, "Sign in"},
 		{"unknown", "GET", "/else", nil, 404, "Not found", "Authenticated plugin page"},
 		{"write", "POST", "/movie-night", map[string]string{"X-Silo-User-Id": "7"}, 405, "Method not allowed", "Authenticated plugin page"},
 	} {
@@ -55,5 +64,22 @@ func TestRoute(t *testing.T) {
 				t.Fatal("response may be cached")
 			}
 		})
+	}
+}
+
+// Optional artifact for mocked browser integration tests.
+func TestRenderBrowserFixture(t *testing.T) {
+	path := os.Getenv("MOVIE_NIGHT_TEST_HTML")
+	if path == "" {
+		t.Skip("set MOVIE_NIGHT_TEST_HTML")
+	}
+	res, err := (routes{}).Handle(context.Background(), &pluginv1.HandleHTTPRequest{Method: "GET", Path: "/movie-night", Headers: map[string]string{
+		"X-Silo-User-Id": "7", "X-Silo-User-Name": "Alex", "X-Silo-Profile-Id": "p1", "X-Silo-Profile-Name": "Alex", "X-Silo-Profile-Primary": "true",
+	}})
+	if err != nil || res.GetStatusCode() != 200 {
+		t.Fatalf("fixture response: %v", err)
+	}
+	if err := os.WriteFile(path, res.GetBody(), 0600); err != nil {
+		t.Fatal(err)
 	}
 }
