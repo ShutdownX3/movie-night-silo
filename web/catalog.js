@@ -56,7 +56,8 @@
   const accountID = app.dataset.accountId;
   const profileID = app.dataset.profileId;
   let connection = null, generation = 0, requestNumber = 0, detailNumber = 0, connected = false, busy = false;
-  let cursors = [""], page = 0, query = "", sort = "title", nextCursor = "";
+  let cursors = [""], page = 0, query = "", sort = "title", nextCursor = "", searchTimer = null;
+  const searchDelay = 300;
   const primary = app.dataset.primary === "true";
   const connectionURL = new URL("./movie-night-connection", location.href);
   const connectionActionURL = new URL("./movie-night-connection-action", location.href);
@@ -66,9 +67,10 @@
   let household = null, stateSequence = 0, saving = false, editRevision = null, detailsRevision = null, detailChoice = null, featureSequence = 0, verifiedFeature = "";
   const contextURL = new URL("./movie-night-context", location.href);
   const empty = node => node.replaceChildren();
-  const setText = (id, value) => { $(id).textContent = value; };
+  const setText = (id, value) => { $(id).textContent = value; if(id === "household-status" && primary) $("rotation-status").textContent = value; };
+  function cancelSearch() { if(searchTimer !== null) { clearTimeout(searchTimer); searchTimer = null; } }
   function reset(message = "") {
-    generation++; requestNumber++; detailNumber++;
+    cancelSearch(); generation++; requestNumber++; detailNumber++;
     connection = null; connected = false; busy = false;
     $("key").value = "";
     $("connect-button").disabled = false;
@@ -122,7 +124,7 @@
   }
   const message=error=>error instanceof AuthorityError||error instanceof CatalogError?error.message:"Could not read the Silo catalog. Check the connection and try again.";
   function showConnectionError(error) {
-    connected=false; requestNumber++; detailNumber++; featureSequence++; verifiedFeature="";
+    cancelSearch(); connected=false; requestNumber++; detailNumber++; featureSequence++; verifiedFeature="";
     $("catalog").hidden=true; $("connect").hidden=false; empty($("grid")); empty($("detail-art"));
     if($("details").open)$("details").close();
     if(primary){$("start-movie").hidden=true;empty($("feature-poster"));}
@@ -143,10 +145,11 @@
     return status;
   }
   async function openCatalog(){
-    connected=true; $("connect").hidden=true; $("catalog").hidden=false;
+    cancelSearch(); connected=true; $("connect").hidden=true; $("catalog").hidden=false;
     $("query").value=""; $("sort").value="title"; query="";sort="title";cursors=[""];page=0;
+    const initialRequest = requestNumber;
     if(primary)await refreshHousehold();
-    await loadPage(0);
+    if(connected && requestNumber === initialRequest)await loadPage(0);
   }
   async function initializeConnection(){
     if(busy)return;busy=true;$("connect-button").disabled=true;
@@ -173,7 +176,7 @@
   });
   async function forgetConnection(){
     if(busy||!confirm("Forget the saved Silo key for this profile?"))return;
-    const g=++generation;busy=true;
+    cancelSearch(); const g=++generation;busy=true;
     try{
       const status=await readConnection();if(g!==generation)return;
       await pluginJSON(connectionActionURL.href,{method:"POST",headers:{Accept:"application/json","Content-Type":"application/json"},body:JSON.stringify({action:"forget",revision:status.revision,csrf:status.csrf})});
@@ -211,12 +214,14 @@
     addImage(poster, movie.poster_url, "");
     const title = document.createElement("strong"); title.textContent = movie.title;
     const info = document.createElement("small"); info.textContent = metadata(movie);
-    b.append(poster, title, info); b.addEventListener("click", () => showDetails(movie));
-    const entry=document.createElement("div"); entry.className="movie-entry"; entry.append(b);
+    b.append(poster); b.setAttribute("aria-label", movie.title);
+    const entry=document.createElement("div"); entry.className="movie-entry";
+    const wrap=document.createElement("div");wrap.className="poster-wrap";wrap.append(b);entry.append(wrap,title,info);
+    entry.addEventListener("click",()=>showDetails(movie));
     if(primary){
       const choose=document.createElement("button");choose.type="button";choose.className="primary select-card";choose.textContent="Select movie";
       choose.setAttribute("aria-label","Select "+movie.title+" for Movie Night");
-      choose.addEventListener("click",()=>chooseFromCatalog(movie));entry.append(choose);
+      choose.addEventListener("click",event=>{event.stopPropagation();chooseFromCatalog(movie);});wrap.append(choose);
     }
     return entry;
   }
@@ -249,7 +254,16 @@
       setText("page-number", "Page " + (page + 1));
     } catch (error) { if (r === requestNumber) fail(error, g, "summary"); }
   }
-  function search() { query = $("query").value; sort = $("sort").value; cursors = [""]; page = 0; loadPage(0); }
+  function search() { cancelSearch(); if(!connected)return; query = $("query").value; sort = $("sort").value; cursors = [""]; page = 0; nextCursor = ""; loadPage(0); }
+  function scheduleSearch() {
+    cancelSearch(); if(!connected)return;
+    // Invalidate pending responses immediately, before the debounce fires.
+    requestNumber++;detailNumber++;nextCursor="";$("paging").hidden=true;
+    empty($("grid"));setText("summary","Searching…");
+    searchTimer=setTimeout(()=>{searchTimer=null;search();},searchDelay);
+  }
+  $("query").addEventListener("input",e=>{if(!e.isComposing)scheduleSearch();});
+  $("query").addEventListener("compositionend",scheduleSearch);
   $("search-form").addEventListener("submit", e => { e.preventDefault(); search(); });
   $("sort").addEventListener("change", search);
   $("clear-search").addEventListener("click", () => { $("query").value = ""; search(); });
@@ -299,7 +313,8 @@
   function clearHousehold() {
     stateSequence++; household = null; saving = false; editRevision = null;
     $("household-dashboard").hidden = true; $("history-panel").hidden = true; $("family-editor").hidden = true;
-    $("edit-family").disabled = true; setText("household-subtitle", "Household not loaded.");
+    if($("rotation-dialog").open)$("rotation-dialog").close();
+    $("open-rotation").disabled = true; $("rotation-view").hidden=true;setText("household-title", "Movie Night");
     empty($("rotation-list")); empty($("history-list"));
     setText("feature-title","Choose a movie"); setText("feature-meta",""); setText("feature-overview","");
   }
@@ -314,11 +329,11 @@
   }
   function setSaving(value) {
     saving = value;
-    for (const id of ["refresh-household","edit-family","save-family","save-picker","mark-watched","clear-feature","undo-watched","choose-movie"]) {
+    for (const id of ["refresh-household","open-rotation","edit-family","save-family","save-picker","mark-watched","clear-feature","undo-watched","choose-movie"]) {
       const el=$(id); if (el) el.disabled=value;
     }
     if (!value && household) {
-      $("edit-family").disabled = false;
+      $("open-rotation").disabled = false; $("edit-family").disabled = false;
       $("save-picker").disabled = !!household.selected;
       $("picker-select").disabled = !!household.selected;
     }
@@ -327,13 +342,14 @@
     if (!next) return;
     const previous = household; household=next;
     const initialized = next.family.length > 0;
+    $("open-rotation").disabled = saving;
+    $("open-rotation").textContent = initialized ? "Family rotation" : "Set up family";
     $("edit-family").disabled = saving;
-    $("edit-family").textContent = initialized ? "Edit family" : "Set up family";
     $("household-dashboard").hidden = !initialized;
     $("history-panel").hidden = !initialized;
-    setText("household-subtitle", initialized ? next.picker + "’s turn to choose." : "Set up the order in which your family chooses movies.");
+    setText("household-title", initialized ? next.picker + "’s Pick" : "Movie Night");
     if (!initialized) {
-      if ($("family-editor").hidden) openFamily();
+      if (!previous && $("family-editor").hidden) openFamily();
       return;
     }
     const list=$("rotation-list"), picker=$("picker-select"); empty(list); empty(picker);
@@ -371,9 +387,17 @@
     }
     $("undo-watched").hidden=!next.can_undo;
   }
+  function openRotation() {
+    if(!household || saving)return;
+    if(!household.family.length){openFamily();return;}
+    $("family-editor").hidden=true;editRevision=null;$("rotation-view").hidden=false;
+    if(!$("rotation-dialog").open)$("rotation-dialog").showModal();
+  }
   function openFamily() {
     if (!household || saving) return;
-    editRevision=household.revision; $("family-editor").hidden=false; $("family-names").value=household.family.join(", ");
+    editRevision=household.revision; $("rotation-view").hidden=true;$("family-editor").hidden=false; $("family-names").value=household.family.join(", ");
+    if(!$("rotation-dialog").open)$("rotation-dialog").showModal();
+    $("family-names").focus();
   }
   async function refreshHousehold() {
     if (!primary || saving) return;
@@ -430,12 +454,15 @@
   }
   if(primary) {
     $("refresh-household").addEventListener("click",refreshHousehold);
+    $("open-rotation").addEventListener("click",openRotation);
+    $("close-rotation").addEventListener("click",()=>$("rotation-dialog").close());
+    $("rotation-dialog").addEventListener("close",()=>{$("family-editor").hidden=true;$("rotation-view").hidden=true;editRevision=null;});
     $("edit-family").addEventListener("click",openFamily);
-    $("cancel-family").addEventListener("click",()=>{$("family-editor").hidden=true; editRevision=null;});
+    $("cancel-family").addEventListener("click",()=>{if(household?.family.length)openRotation();else $("rotation-dialog").close();});
     $("family-editor").addEventListener("submit",async e=>{
       e.preventDefault();
       const family=$("family-names").value.split(",").map(x=>x.trim()).filter(Boolean);
-      if(await mutate("configure",{family},editRevision)){ $("family-editor").hidden=true;editRevision=null; }
+      if(await mutate("configure",{family},editRevision)){ $("rotation-dialog").close(); $("family-editor").hidden=true;editRevision=null; }
     });
     $("picker-form").addEventListener("submit",e=>{e.preventDefault();mutate("picker",{picker:$("picker-select").value});});
     $("browse-movies").addEventListener("click",()=>{(connected?$("query"):$("key")).focus(); (connected?$("catalog"):$("connect")).scrollIntoView({behavior:"smooth"});});

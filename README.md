@@ -1,7 +1,10 @@
-# Movie Night for Silo — v0.3.2
+# Movie Night for Silo — v0.3.3
 
 Native Silo web plugin for household movie rotation, movie selection and viewing history.
 Target: Silo build-4006 (server source 99a7e168d6c2af4f7847b566bf4492939e7f22bb), Linux amd64, TrueNAS. Silo SDK v0.44.0, Go 1.27.5.
+
+## v0.3.3 changes
+Current picker title, modal family rotation and editing, debounced live search, and poster hover selection (keyboard focus also reveals it; touch users select from movie details). No state schema changes.
 
 ## v0.3.2 fix
 Supports the actual deterministic Silo movie IDs (movie-tmdb-..., movie-imdb-tt..., movie-tvdb-...) and local- IDs, while retaining compatibility with colon-delimited legacy records. The ID is passed unchanged to catalog details and native playback. No household or saved connection schema change.
@@ -9,11 +12,11 @@ Supports the actual deterministic Silo movie IDs (movie-tmdb-..., movie-imdb-tt.
 ## Upgrade
 1. Back up Silo's configuration/database. This is unsigned community plugin code; install only if you trust its source.
 2. As an administrator, open **Admin > Plugins > Catalog > Install from a file**.
-3. Upload the intact movie-night-silo-v0.3.2-linux-amd64.zip. It has the same plugin ID, community.movie-night, and replaces the installed v0.3.1 release without changing household state schema. Do not extract the ZIP or install it via the TrueNAS shell.
+3. Upload the intact movie-night-silo-v0.3.3-linux-amd64.zip. It has the same plugin ID, community.movie-night, and replaces the installed v0.3.2 release without changing household state schema. Do not extract the ZIP or install it via the TrueNAS shell.
 4. Enable Movie Night if necessary, return to the main Silo UI and reopen Movie Night using the primary profile.
-5. If not already configured, enter family member names, separated by commas, in turn order; save. The first person becomes the current picker. Reorder in Edit family, or use the picker menu when no movie is selected. These names are Movie Night participants, not Silo user accounts.
+5. If not already configured, enter family member names, separated by commas, in turn order; save. The first person becomes the current picker. Reorder using Family rotation > Edit family, or use the picker menu when no movie is selected. These names are Movie Night participants, not Silo user accounts.
 6. The saved catalog connection should reconnect automatically. If prompted, connect your existing dedicated catalog:read API key. The same key used in v0.2.0 works. If needed, in Silo Settings > API Keys create a key with only catalog:read, preferably bound to the primary profile. Enter it once and click Save & connect. Subsequent reloads automatically connect using the saved server-side credential. Forget saved key removes the saved connection but does not revoke the key in Silo.
-7. Click Select movie below the search result poster, or open its details and select there. The featured title should appear with its poster, overview and Start movie button. Start movie opens Silo's native web player with restart=1. Mark watched manually after returning to Movie Night; it records the movie, clears the selection and advances the turn. Undo last watched restores the previous selection and picker until any other successful edit.
+7. Hover the search result poster and click Select movie, or open its details and select there. The featured title should appear with its poster, overview and Start movie button. Start movie opens Silo's native web player with restart=1. Mark watched manually after returning to Movie Night; it records the movie, clears the selection and advances the turn. Undo last watched restores the previous selection and picker until any other successful edit.
 8. Reload Movie Night and verify that family order, selection and history remain. Check another browser/device using the same primary profile. Try marking watched simultaneously from two devices; one action should succeed, the other should receive a conflict (not create a duplicate).
 9. Use Export backup in the history panel to save the household JSON independently. This version does not import/restore JSON or migrate Home Assistant automatically.
 
