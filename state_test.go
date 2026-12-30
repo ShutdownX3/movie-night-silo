@@ -143,8 +143,8 @@ func TestStaleAndConcurrentWrites(t *testing.T) {
 func TestStateAuthorization(t *testing.T) {
 	r := routes{store: newMemoryStore()}
 	s := mustState(t, r, "7", "primary")
-	if code, _ := req(t, r, "GET", "/movie-night-state", "7", "child", false, nil); code != 403 {
-		t.Fatal(code)
+	if code, visitor := req(t, r, "GET", "/movie-night-state", "7", "child", false, nil); code != 200 || visitor.Access.Role != "visitor" || len(visitor.Family) != 0 {
+		t.Fatal(code, visitor)
 	}
 	if code, _ := req(t, r, "GET", "/movie-night-state", "", "", false, nil); code != 401 {
 		t.Fatal(code)

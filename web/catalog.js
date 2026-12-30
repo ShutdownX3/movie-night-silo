@@ -59,6 +59,10 @@
   let cursors = [""], page = 0, query = "", sort = "title", nextCursor = "", searchTimer = null;
   const searchDelay = 300;
   const primary = app.dataset.primary === "true";
+  const hasDashboard = Boolean($("household"));
+  const role = () => household?.access?.role || (primary?"owner":"visitor");
+  const canPick = () => !!household && (household.access ? household.access.can_pick : primary);
+  const isOwner = () => role()==="owner";
   const connectionURL = new URL("./movie-night-connection", location.href);
   const connectionActionURL = new URL("./movie-night-connection-action", location.href);
   const catalogURL = new URL("./movie-night-catalog", location.href);
@@ -78,7 +82,7 @@
   let sceneDraft=null,sceneEditRevision=null;
   const copyScene = scene=>scene?{look:{...scene.look},presets:scene.presets.map(p=>({name:p.name,look:{...p.look}}))}:{look:{...defaultLook},presets:[]};
   const empty = node => node.replaceChildren();
-  const setText = (id, value) => { $(id).textContent = value; if(id === "household-status" && primary) $("rotation-status").textContent = value; };
+  const setText = (id, value) => { $(id).textContent = value; if(id === "household-status" && hasDashboard) $("rotation-status").textContent = value; };
   function cancelSearch() { if(searchTimer !== null) { clearTimeout(searchTimer); searchTimer = null; } }
   function reset(message = "") {
     cancelSearch(); generation++; requestNumber++; detailNumber++;
@@ -91,7 +95,7 @@
     setText("detail-title", ""); setText("details-meta", ""); setText("overview", "");
     setText("connect-status", message);
     $("paging").hidden = true;
-    if (primary) {
+    if (hasDashboard) {
       featureSequence++; verifiedFeature = "";
       $("start-movie").hidden = true; empty($("feature-poster")); $("feature-poster").hidden = true;
       clearHousehold();
@@ -138,7 +142,7 @@
     cancelSearch(); connected=false; requestNumber++; detailNumber++; featureSequence++; verifiedFeature="";
     $("catalog").hidden=true; $("connect").hidden=false; empty($("grid")); empty($("detail-art"));
     if($("details").open)$("details").close();
-    if(primary){$("start-movie").hidden=true;empty($("feature-poster"));$("feature-poster").textContent=household?.selected?.title||"Movie Night";}
+    if(hasDashboard){$("start-movie").hidden=true;empty($("feature-poster"));$("feature-poster").textContent=household?.selected?.title||"Movie Night";}
     $("forget-connection").hidden=!connection?.configured;
     setText("connect-status",message(error));
   }
@@ -159,9 +163,9 @@
     cancelSearch(); connected=true; $("connect").hidden=true; $("catalog").hidden=false;
     $("query").value=""; $("sort").value="title"; query="";sort="title";cursors=[""];page=0;
     const initialRequest = requestNumber;
-    if(primary)await refreshHousehold();
+    if(hasDashboard)await refreshHousehold();
     if(connected && requestNumber === initialRequest)await loadPage(0);
-    if(primary)updateCinemaBackdrop();
+    if(hasDashboard)updateCinemaBackdrop();
   }
   async function initializeConnection(){
     if(busy)return;busy=true;$("connect-button").disabled=true;
@@ -193,7 +197,7 @@
       const status=await readConnection();if(g!==generation)return;
       await pluginJSON(connectionActionURL.href,{method:"POST",headers:{Accept:"application/json","Content-Type":"application/json"},body:JSON.stringify({action:"forget",revision:status.revision,csrf:status.csrf})});
       await checkContext();if(g!==generation)return;
-      reset("Saved connection removed. Enter a key to reconnect."); if(primary)refreshHousehold();
+      reset("Saved connection removed. Enter a key to reconnect."); if(hasDashboard)refreshHousehold();
     }catch(error){if(g===generation){showConnectionError(error);}}
     finally{busy=false;}
   }
@@ -230,14 +234,15 @@
     const entry=document.createElement("div"); entry.className="movie-entry";
     const wrap=document.createElement("div");wrap.className="poster-wrap";wrap.append(b);entry.append(wrap,title,info);
     entry.addEventListener("click",()=>showDetails(movie));
-    if(primary){
-      const choose=document.createElement("button");choose.type="button";choose.className="primary select-card";choose.textContent="Select movie";
+    if(hasDashboard){
+      const choose=document.createElement("button");choose.type="button";choose.className="primary select-card";choose.textContent="Select movie";choose.hidden=!canPick();
       choose.setAttribute("aria-label","Select "+movie.title+" for Movie Night");
       choose.addEventListener("click",event=>{event.stopPropagation();chooseFromCatalog(movie);});wrap.append(choose);
     }
     return entry;
   }
   async function chooseFromCatalog(movie, revision=household?.revision) {
+    if(!canPick()){setText("summary","Only the current picker can choose a movie.");return;}
     if(!household?.family.length){setText("summary","Set up your household before choosing a movie.");$("household").scrollIntoView({behavior:"smooth"});return;}
     const ref=movieReference(movie);
     if(!ref){setText("summary","Silo returned an unsupported movie identifier or title. No selection was saved.");return;}
@@ -283,7 +288,7 @@
   $("previous").addEventListener("click", () => { if (page > 0) loadPage(page - 1); });
   $("disconnect").addEventListener("click",forgetConnection);
   $("close-details").addEventListener("click", () => $("details").close());
-  $("details").addEventListener("close", () => { detailNumber++; detailChoice = null; if(primary) $("choose-movie").hidden=true; empty($("detail-art")); $("detail-art").hidden = true; });
+  $("details").addEventListener("close", () => { detailNumber++; detailChoice = null; if(hasDashboard) $("choose-movie").hidden=true; empty($("detail-art")); $("detail-art").hidden = true; });
   function detail(movie) {
     setText("detail-title", movie.title);
     setText("details-meta", [metadata(movie), Array.isArray(movie.genres) ? movie.genres.filter(g => typeof g === "string").join(", ") : ""].filter(Boolean).join(" · "));
@@ -294,14 +299,14 @@
   async function showDetails(movie) {
     const g = generation, r = ++detailNumber;
     detailChoice = null; detailsRevision = household?.revision ?? null;
-    if(primary) $("choose-movie").hidden = true;
+    if(hasDashboard) $("choose-movie").hidden = true;
     $("open-silo-detail").hidden = true;
     // Do not reveal cached detail metadata until the launch context is checked.
     try {
       await checkContext();
       if (g !== generation || r !== detailNumber) return;
       detail(movie); if (!$("details").open) $("details").showModal();
-      if(primary && household?.family.length && detailsRevision!==null && movieReference(movie)){detailChoice=movieReference(movie);$("choose-movie").hidden=false;}
+      if(canPick() && household?.family.length && detailsRevision!==null && movieReference(movie)){detailChoice=movieReference(movie);$("choose-movie").hidden=false;}
       const path = detailPath(movie.content_id);
       if (!path) return;
       setText("overview", "Loading movie details…");
@@ -312,7 +317,7 @@
       const ref = movieReference(result);
       if (ref) {
         $("open-silo-detail").href = "/item/" + encodeURIComponent(ref.id); $("open-silo-detail").hidden = false;
-        if(primary && household?.family.length && detailsRevision !== null) {
+        if(canPick() && household?.family.length && detailsRevision !== null) {
           detailChoice = ref; $("choose-movie").hidden = false;
         }
       }
@@ -324,11 +329,12 @@
   }
   function clearHousehold() {
     stateSequence++; household = null; saving = false; editRevision = null;
-    $("household-dashboard").hidden = true; updateCinemaBackdrop(); $("history-panel").hidden = true; $("family-editor").hidden = true;
+    $("household-dashboard").hidden = true; $("membership-notice").hidden=true; $("join-form").hidden=true; clearInvitation(); updateCinemaBackdrop(); $("history-panel").hidden = true; $("family-editor").hidden = true;
     if($("rotation-dialog").open)$("rotation-dialog").close();
-    $("open-rotation").disabled = true; $("open-scene").disabled=true;
+    $("open-rotation").disabled = true; $("open-scene").disabled=true; $("open-scene").hidden=true;
     closeScene(); $("rotation-view").hidden=true;setText("household-title", "Movie Night");
-    empty($("rotation-list")); empty($("history-list"));
+    empty($("rotation-list")); empty($("history-list")); empty($("membership-list"));
+    document.querySelectorAll(".select-card").forEach(el=>el.hidden=true);
     setText("feature-title","Choose a movie"); setText("feature-meta",""); setText("feature-overview","");
   }
   async function stateRequest(url, init) {
@@ -342,29 +348,33 @@
   }
   function setSaving(value) {
     saving = value;
-    for (const id of ["refresh-household","open-rotation","open-scene","scene-save","scene-save-preset","scene-cancel","scene-reset","edit-family","save-family","save-picker","mark-watched","clear-feature","undo-watched","choose-movie"]) {
+    for (const id of ["refresh-household","open-rotation","open-scene","scene-save","scene-save-preset","scene-cancel","scene-reset","edit-family","save-family","save-picker","mark-watched","clear-feature","undo-watched","choose-movie","submit-join","leave-family","join-family","join-from-setup"]) {
       const el=$(id); if (el) el.disabled=value;
     }
     if (!value && household) {
       $("open-rotation").disabled = false; $("open-scene").disabled=!household.family.length; $("edit-family").disabled = false;
-      $("save-picker").disabled = !!household.selected;
+      $("save-picker").disabled = !isOwner()||!!household.selected;
       $("picker-select").disabled = !!household.selected;
     }
   }
   function renderHousehold(next) {
     if (!next) return;
     const previous = household; household=next;
+    renderMembership();
     const initialized = next.family.length > 0;
     $("open-rotation").disabled = saving;
-    $("open-scene").disabled = saving || !initialized;
-    $("open-rotation").textContent = initialized ? "Family rotation" : "Set up family";
+    $("open-scene").disabled = saving || !initialized || !isOwner();
+    $("open-scene").hidden=!isOwner();
+    $("open-rotation").textContent = initialized ? "Family rotation" : isOwner()?"Set up family":"Join family";
     $("edit-family").disabled = saving;
     $("household-dashboard").hidden = !initialized;
     $("history-panel").hidden = !initialized;
     setText("household-title", initialized ? next.picker + "’s Pick" : "Movie Night");
     if (!initialized) {
+      featureSequence++;verifiedFeature="";$("start-movie").hidden=true;empty($("feature-poster"));empty($("history-list"));empty($("rotation-list"));
+      setText("feature-title","Choose a movie");setText("feature-meta","");setText("feature-overview","");
       updateCinemaBackdrop();
-      if (!previous && $("family-editor").hidden) openFamily();
+      if (!previous && isOwner() && $("family-editor").hidden && $("join-form").hidden) openFamily();
       return;
     }
     const list=$("rotation-list"), picker=$("picker-select"); empty(list); empty(picker);
@@ -377,12 +387,12 @@
     });
     next.family.forEach(name=>{const option=document.createElement("option");option.value=name;option.textContent=name;picker.append(option);});
     picker.value=next.picker; picker.disabled=!!next.selected; $("save-picker").disabled=saving||!!next.selected;
-    setText("rotation-note",next.selected?"Clear the selection before changing the picker.":"Mark a movie watched to advance the rotation.");
+    setText("rotation-note",isOwner()?(next.selected?"Clear the selection before changing the picker.":"Mark a movie watched to advance the rotation."):(canPick()?"It’s your turn to choose.":"Waiting for "+next.picker+" to choose."));
     const film=next.selected;
     applyScene(sceneDraft?.look || next.scene?.look || defaultLook);
     $("featured").classList.toggle("unselected",!film);
-    $("mark-watched").hidden=!film; $("clear-feature").hidden=!film;
-    $("browse-movies").hidden=false; $("browse-movies").textContent=film?"Change movie":"Browse movies";
+    $("mark-watched").hidden=!film||!isOwner(); $("clear-feature").hidden=!film||!canPick();
+    $("browse-movies").hidden=!canPick(); $("browse-movies").textContent=film?"Change movie":"Browse movies";
     setText("feature-kicker",film?"Tonight’s feature":"Next movie");
     setText("feature-title",film?film.title:"Choose a movie");
     if(!film || film.id!==previous?.selected?.id) {
@@ -403,7 +413,9 @@
       title.textContent=record.movie.title; const date=new Date(record.watched_at);
       meta.textContent=record.picker+" · "+(Number.isNaN(date.getTime())?"":date.toLocaleDateString()); li.append(title,meta); $("history-list").append(li);
     }
-    $("undo-watched").hidden=!next.can_undo;
+    $("undo-watched").hidden=!next.can_undo||!isOwner();
+    $("export-history").hidden=!isOwner();
+    if(!film)setText("feature-overview",canPick()?"Browse your library to select the next feature.":"Waiting for "+next.picker+" to select the next feature.");
     updateCinemaBackdrop();
   }
   function updateCinemaBackdrop(){
@@ -462,7 +474,7 @@
     applyScene(household?.scene?.look||defaultLook);
   }
   function openScene(){
-    if(!household?.family.length||saving)return;
+    if(!household?.family.length||saving||!isOwner())return;
     if(sceneDraft){closeScene();return;}
     sceneDraft=copyScene(household.scene);sceneEditRevision=household.revision;
     $("scene-editor").hidden=false;$("open-scene").setAttribute("aria-expanded","true");
@@ -520,20 +532,73 @@
       sceneDraft.presets.splice(index,1);rebuildPresets();saveScene(false);
     });
   }
+
+  function clearInvitation(){
+    $("invitation-code").value="";$("invitation-box").hidden=true;
+  }
+  function renderMembership(){
+    const owner=isOwner(), member=role()==="member", visitor=role()==="visitor";
+    $("membership-panel").hidden=!owner||!household.family.length;
+    $("edit-family").hidden=!owner;$("picker-form").hidden=!owner;
+    $("join-family").hidden=member;$("leave-family").hidden=!member;
+    $("membership-notice").hidden=!member&&!visitor;
+    if(member)setText("membership-notice","Linked as "+household.access.slot+" · "+(canPick()?"Your turn to choose":"Shared family"));
+    else if(visitor)setText("membership-notice","Join an existing Movie Night family with an invitation from the organizer.");
+    document.querySelectorAll(".select-card").forEach(el=>el.hidden=!canPick());
+    if(!canPick())$("choose-movie").hidden=true;
+    const list=$("membership-list");empty(list);
+    if(!owner){clearInvitation();return;}
+    for(const m of household.access?.members||household.family.map(slot=>({slot,status:"local"}))){
+      const li=document.createElement("li"), text=document.createElement("div");
+      const name=document.createElement("strong");name.textContent=m.slot;
+      const status=document.createElement("div");status.className="muted";status.textContent=m.status==="linked"?"Linked · "+m.label:m.status==="invited"?"Invitation pending":m.status==="expired"?"Invitation expired":"Local participant";
+      text.append(name,status);li.append(text);
+      if(m.status!=="linked"){
+        const invite=document.createElement("button");invite.type="button";invite.textContent=m.status==="local"?"Invite":"New invitation";
+        invite.onclick=async()=>{if(saving)return;clearInvitation();if(m.status!=="local"&&!confirm("Invalidate the earlier invitation and create a new one?"))return;await mutate("invite",{slot:m.slot});};li.append(invite);
+      }
+      if(m.status!=="local"){
+        const remove=document.createElement("button");remove.type="button";remove.textContent=m.status==="linked"?"Unlink":"Cancel invite";
+        remove.onclick=async()=>{if(saving||!confirm("Remove this account link or invitation? The family member stays in the rotation."))return;clearInvitation();await mutate("unlink",{slot:m.slot});};li.append(remove);
+      }
+      list.append(li);
+    }
+  }
+  function openJoin(){
+    if(!household||saving)return;
+    clearInvitation();$("rotation-view").hidden=true;$("family-editor").hidden=true;$("join-form").hidden=false;
+    $("join-code").value="";if(!$("rotation-dialog").open)$("rotation-dialog").showModal();$("join-code").focus();
+  }
+  function wireMembership(){
+    $("join-family").addEventListener("click",openJoin);$("join-from-setup").addEventListener("click",openJoin);
+    $("cancel-join").addEventListener("click",()=>{if(household?.family.length)openRotation();else if(isOwner())openFamily();else $("rotation-dialog").close();});
+    $("join-form").addEventListener("submit",async e=>{
+      e.preventDefault();const code=$("join-code").value.trim();if(!code||saving)return;
+      $("join-code").value="";if(await mutate("join",{invite_code:code}))$("rotation-dialog").close();
+    });
+    $("leave-family").addEventListener("click",async()=>{if(!saving&&confirm("Leave this shared family? Your name will remain in its rotation as a local participant.")){if(await mutate("leave"))$("rotation-dialog").close();}});
+    $("copy-invitation").addEventListener("click",async()=>{
+      const input=$("invitation-code");input.select();
+      try{if(!navigator.clipboard)throw Error();await navigator.clipboard.writeText(input.value);setText("household-status","Invitation copied.");}
+      catch{setText("household-status","Invitation selected. Copy it and send it privately.");}
+    });
+  }
   function openRotation() {
     if(!household || saving)return;
-    if(!household.family.length){openFamily();return;}
+    if(!household.family.length){if(isOwner())openFamily();else openJoin();return;}
+    $("join-form").hidden=true;
     $("family-editor").hidden=true;editRevision=null;$("rotation-view").hidden=false;
     if(!$("rotation-dialog").open)$("rotation-dialog").showModal();
   }
   function openFamily() {
-    if (!household || saving) return;
+    if (!household || saving || !isOwner()) return;
+    $("join-form").hidden=true;
     editRevision=household.revision; $("rotation-view").hidden=true;$("family-editor").hidden=false; $("family-names").value=household.family.join(", ");
     if(!$("rotation-dialog").open)$("rotation-dialog").showModal();
     $("family-names").focus();
   }
   async function refreshHousehold() {
-    if (!primary || saving) return;
+    if (!hasDashboard || saving) return;
     const seq=++stateSequence;
     try {
       const next=await stateRequest(stateURL.href,{headers:{Accept:"application/json"}});
@@ -553,9 +618,11 @@
     const seq=stateSequence, previous=household;
     setText("household-status","Saving…");
     try {
-      const next=await stateRequest(actionURL.href,{method:"POST",headers:{Accept:"application/json","Content-Type":"application/json"},body:JSON.stringify({action,revision:expectedRevision,csrf:previous.csrf,...fields})});
+      const response=await stateRequest(actionURL.href,{method:"POST",headers:{Accept:"application/json","Content-Type":"application/json"},body:JSON.stringify({action,revision:expectedRevision,csrf:previous.csrf,...fields})});
       if(seq!==stateSequence) return false;
+      const {invite_code: code, ...next}=response;
       setSaving(false); renderHousehold(next);
+      if(code){$("invitation-code").value=code;$("invitation-box").hidden=false;$("invitation-code").focus();$("invitation-code").select();}
       setText("household-status", action==="watched"?"Movie recorded. The next family member is up.":action==="undo"?"Last watched action undone.":"Saved.");
       return true;
     } catch(error) {
@@ -586,7 +653,7 @@
       else { setText("feature-overview","This movie could not be loaded from your current Silo library."); }
     }
   }
-  if(primary) {
+  if(hasDashboard) {
     wireScene();
     window.addEventListener("resize",updateCinemaBackdrop);
     if(typeof ResizeObserver==="function"){
@@ -596,8 +663,9 @@
     $("refresh-household").addEventListener("click",refreshHousehold);
     $("open-rotation").addEventListener("click",openRotation);
     $("close-rotation").addEventListener("click",()=>$("rotation-dialog").close());
-    $("rotation-dialog").addEventListener("close",()=>{$("family-editor").hidden=true;$("rotation-view").hidden=true;editRevision=null;});
+    $("rotation-dialog").addEventListener("close",()=>{$("family-editor").hidden=true;$("rotation-view").hidden=true;$("join-form").hidden=true;$("join-code").value="";clearInvitation();editRevision=null;});
     $("edit-family").addEventListener("click",openFamily);
+    wireMembership();
     $("cancel-family").addEventListener("click",()=>{if(household?.family.length)openRotation();else $("rotation-dialog").close();});
     $("family-editor").addEventListener("submit",async e=>{
       e.preventDefault();
@@ -613,7 +681,7 @@
     $("mark-watched").addEventListener("click",()=>{if(confirm("Mark this movie watched and advance the rotation?"))mutate("watched");});
     $("undo-watched").addEventListener("click",()=>mutate("undo"));
     $("export-history").addEventListener("click",()=>{
-      if(!household)return; const {csrf, ...backup}=household;
+      if(!household)return; const {csrf, access, invite_code, ...backup}=household;
       const blob=new Blob([JSON.stringify(backup,null,2)],{type:"application/json"}), url=URL.createObjectURL(blob), a=document.createElement("a");
       a.href=url; a.download="movie-night-backup-"+new Date().toISOString().slice(0,10)+".json"; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
     });
@@ -621,12 +689,12 @@
   }
   // Identity checks renew the short-lived launch cookie via Silo, not via the API key.
   async function revalidate() {
-    if (!connected && !primary) return;
+    if (!connected && !hasDashboard) return;
     const g = generation;
-    try { await checkContext(); if(primary && g===generation && !saving && $("family-editor").hidden && !sceneDraft) refreshHousehold(); } catch (error) { if (g === generation) reset(message(error)); }
+    try { await checkContext(); if(hasDashboard && g===generation && !saving && !$("rotation-dialog").open && !sceneDraft) refreshHousehold(); } catch (error) { if (g === generation) reset(message(error)); }
   }
   initializeConnection();
-  setInterval(revalidate, 45000);
+  setInterval(()=>{if(!document.hidden)revalidate();}, 15000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) revalidate(); });
   window.addEventListener("pagehide", () => reset());
 })();

@@ -60,20 +60,25 @@ type household struct {
 	History  []watchedEntry `json:"history"`
 	CanUndo  bool           `json:"can_undo"`
 	Scene    *sceneConfig   `json:"scene,omitempty"`
+	Links    []memberLink   `json:"links,omitempty"`
 }
 type stateResponse struct {
 	household
-	Revision int64  `json:"revision"`
-	CSRF     string `json:"csrf"`
+	Revision   int64           `json:"revision"`
+	CSRF       string          `json:"csrf"`
+	Access     *membershipView `json:"access,omitempty"`
+	InviteCode string          `json:"invite_code,omitempty"`
 }
 type stateAction struct {
-	Action   string       `json:"action"`
-	Revision *int64       `json:"revision"`
-	CSRF     string       `json:"csrf"`
-	Family   []string     `json:"family,omitempty"`
-	Picker   string       `json:"picker,omitempty"`
-	Movie    *movieRef    `json:"movie,omitempty"`
-	Scene    *sceneConfig `json:"scene,omitempty"`
+	Action     string       `json:"action"`
+	Revision   *int64       `json:"revision"`
+	CSRF       string       `json:"csrf"`
+	Family     []string     `json:"family,omitempty"`
+	Picker     string       `json:"picker,omitempty"`
+	Movie      *movieRef    `json:"movie,omitempty"`
+	Scene      *sceneConfig `json:"scene,omitempty"`
+	Slot       string       `json:"slot,omitempty"`
+	InviteCode string       `json:"invite_code,omitempty"`
 }
 type versionedStore interface {
 	ReadInstanceStateVersion(context.Context, string) (runtimehost.VersionedState, error)
@@ -131,6 +136,9 @@ func decodeHousehold(v runtimehost.VersionedState) (household, error) {
 			return s, errors.New("invalid household family")
 		}
 	}
+	if err := validateLinks(s); err != nil {
+		return s, err
+	}
 	if s.Scene != nil && validateScene(s.Scene) != nil {
 		return s, errors.New("invalid theater scene")
 	}
@@ -175,6 +183,11 @@ func transition(s household, a stateAction, now time.Time) (household, error) {
 		family, err := normalizeFamily(a.Family)
 		if err != nil {
 			return s, err
+		}
+		for _, link := range s.Links {
+			if !slices.Contains(family, link.Slot) {
+				return s, errors.New("Unlink or cancel the invitation before removing or renaming " + link.Slot + ".")
+			}
 		}
 		if s.Selected != nil && !slices.Contains(family, s.Picker) {
 			return s, errors.New("Clear the selected movie before removing its picker.")
@@ -250,8 +263,8 @@ func stateError(status int, message string) *pluginv1.HandleHTTPResponse {
 }
 
 func (r routes) handleState(ctx context.Context, req *pluginv1.HandleHTTPRequest, v httproute.Viewer) *pluginv1.HandleHTTPResponse {
-	if v.ProfileID == "" || !v.ProfilePrimary {
-		return stateError(403, "Open Movie Night using the household's primary profile.")
+	if v.ProfileID == "" {
+		return stateError(403, "Select a Silo profile first.")
 	}
 	var store versionedStore = r.store
 	if store == nil {
@@ -263,7 +276,6 @@ func (r routes) handleState(ctx context.Context, req *pluginv1.HandleHTTPRequest
 	}
 	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
-	key := stateKey(v)
 	// A fresh read for every request; no in-memory fallback or stale overwrite.
 	var a stateAction
 	if req.GetPath() == "/movie-night-action" {
@@ -279,23 +291,38 @@ func (r routes) handleState(ctx context.Context, req *pluginv1.HandleHTTPRequest
 		if err := dec.Decode(&a); err != nil || dec.Decode(new(any)) != io.EOF || a.Revision == nil || *a.Revision < 0 {
 			return stateError(400, "Invalid action.")
 		}
-		if !hmac.Equal([]byte(a.CSRF), []byte(csrfFor(v))) {
-			return stateError(403, "Movie Night session changed. Refresh its state before trying again.")
-		}
 	}
-	stored, err := store.ReadInstanceStateVersion(ctx, key)
-	if err != nil {
-		return stateError(503, "Silo's versioned storage is unavailable. No changes were made.")
-	}
-	s, err := decodeHousehold(stored)
+	access, err := resolveHousehold(ctx, store, v)
 	if err != nil {
 		return stateError(500, "Saved Movie Night data could not be read. No data was overwritten.")
 	}
 	if req.GetPath() == "/movie-night-state" {
-		return jsonResponse(200, stateResponse{s, stored.Version, csrfFor(v)})
+		return jsonResponse(200, publicState(v, access, ""))
 	}
-	if *a.Revision != stored.Version {
+	if !hmac.Equal([]byte(a.CSRF), []byte(groupCSRF(v, access.key))) {
+		return stateError(403, "Movie Night session or family changed. Refresh before trying again.")
+	}
+	if *a.Revision != access.stored.Version {
 		return stateError(409, "Movie Night changed on another device. Refresh and try again.")
+	}
+	switch a.Action {
+	case "join", "invite", "unlink", "leave":
+		return r.membershipAction(ctx, store, v, access, a)
+	}
+	if access.role != "owner" && !(access.role == "member" && access.slot == access.state.Picker && (a.Action == "select" || a.Action == "clear")) {
+		return stateError(403, "Only the current picker can choose a movie. The organizer manages the family and viewing history.")
+	}
+	s := access.state
+	if a.Action == "select" && (access.role == "member" || len(s.Links) > 0) {
+		// Shared selections must be canonical and visible in the selecting profile's own catalog.
+		if !validateMovie(a.Movie) {
+			return stateError(422, "Select a valid movie from your library.")
+		}
+		item, failure := r.verifySharedMovie(ctx, store, v, a.Movie)
+		if failure != nil {
+			return failure
+		}
+		a.Movie = item
 	}
 	next, err := transition(s, a, time.Now())
 	if err != nil {
@@ -303,7 +330,7 @@ func (r routes) handleState(ctx context.Context, req *pluginv1.HandleHTTPRequest
 	}
 	// The local namespace is shared by all kinds of media. Verify the
 	// requested item's identity and type before persisting a local selection.
-	if a.Action == "select" && strings.HasPrefix(a.Movie.ID, "local-") {
+	if a.Action == "select" && access.role == "owner" && len(s.Links) == 0 && strings.HasPrefix(a.Movie.ID, "local-") {
 		credential, err := store.ReadInstanceStateVersion(ctx, connectionKey(v))
 		if err != nil {
 			return stateError(503, "Could not read your saved catalog connection.")
@@ -320,21 +347,12 @@ func (r routes) handleState(ctx context.Context, req *pluginv1.HandleHTTPRequest
 			return stateError(422, "Silo did not confirm this local item is a movie.")
 		}
 	}
-	raw, err := json.Marshal(next)
-	if err != nil {
-		return stateError(500, "Could not encode saved state.")
+	revision, failure := saveHousehold(ctx, store, access.key, next, access.stored.Version)
+	if failure != nil {
+		return failure
 	}
-	if len(raw) > runtimehost.MaxInstanceStateValueBytes {
-		return stateError(422, "Storage limit reached. No history was deleted. Export a backup.")
-	}
-	revision, err := store.WriteInstanceStateIf(ctx, key, raw, stored.Version)
-	if errors.Is(err, runtimehost.ErrInstanceStateConflict) {
-		return stateError(409, "Movie Night changed on another device. Refresh and try again.")
-	}
-	if err != nil {
-		return stateError(503, "Could not confirm the save. Refresh before trying again.")
-	}
-	return jsonResponse(200, stateResponse{next, revision, csrfFor(v)})
+	access.state, access.stored.Version = next, revision
+	return jsonResponse(200, publicState(v, access, ""))
 }
 
 // Check that the required method and path match before entering the state handler.
