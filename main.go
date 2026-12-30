@@ -1,4 +1,4 @@
-// Movie Night plugin: authenticated, read-only catalog browser.
+// Movie Night plugin: authenticated household movie rotation and catalog browser.
 package main
 
 import (
@@ -24,7 +24,7 @@ var pageHTML string
 //go:embed web/catalog.js
 var catalogJS []byte
 
-const version = "0.2.0"
+const version = "0.3.0"
 
 var page = template.Must(template.New("movie-night").Parse(pageHTML))
 
@@ -35,6 +35,7 @@ type pageData struct {
 
 type routes struct {
 	pluginv1.UnimplementedHttpRoutesServer
+	store versionedStore
 }
 
 func response(status int, mime string, body []byte) *pluginv1.HandleHTTPResponse {
@@ -49,11 +50,12 @@ func response(status int, mime string, body []byte) *pluginv1.HandleHTTPResponse
 	}
 }
 
-func (routes) Handle(_ context.Context, req *pluginv1.HandleHTTPRequest) (*pluginv1.HandleHTTPResponse, error) {
-	if req.GetPath() != "/movie-night" && req.GetPath() != "/movie-night.js" && req.GetPath() != "/movie-night-context" {
+func (r routes) Handle(ctx context.Context, req *pluginv1.HandleHTTPRequest) (*pluginv1.HandleHTTPResponse, error) {
+	method := routeMethod(req.GetPath())
+	if method == "" {
 		return response(http.StatusNotFound, "text/plain; charset=utf-8", []byte("Not found")), nil
 	}
-	if req.GetMethod() != "GET" {
+	if req.GetMethod() != method {
 		return response(http.StatusMethodNotAllowed, "text/plain; charset=utf-8", []byte("Method not allowed")), nil
 	}
 	viewer, ok := httproute.ViewerOf(req)
@@ -61,6 +63,8 @@ func (routes) Handle(_ context.Context, req *pluginv1.HandleHTTPRequest) (*plugi
 		return response(http.StatusUnauthorized, "text/plain; charset=utf-8", []byte("Sign in through Silo to open Movie Night.")), nil
 	}
 	switch req.GetPath() {
+	case "/movie-night-state", "/movie-night-action":
+		return r.handleState(ctx, req, viewer), nil
 	case "/movie-night.js":
 		return response(http.StatusOK, "text/javascript; charset=utf-8", catalogJS), nil
 	case "/movie-night-context":

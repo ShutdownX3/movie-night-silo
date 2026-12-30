@@ -21,6 +21,17 @@
     if (typeof id !== "string" || !/^movie:[A-Za-z0-9._~:-]+$/.test(id)) return "";
     return "/api/v2/catalog/items/" + id;
   }
+  function playbackPath(id) {
+    return detailPath(id) ? "/watch/" + encodeURIComponent(id) + "?restart=1" : "";
+  }
+  function movieReference(movie) {
+    if (!detailPath(movie?.content_id) || typeof movie.title !== "string" || !movie.title.trim()) return null;
+    const id = movie.content_id;
+    if (id.length > 180) return null;
+    const title = movie.title.trim();
+    if (new TextEncoder().encode(title).length > 300) return null;
+    return {id, title, year:Number.isInteger(movie.year) && movie.year >= 0 && movie.year <= 3000 ? movie.year : 0};
+  }
   function movieRows(payload) {
     if (!payload || !Array.isArray(payload.items)) throw new Error("Unexpected Silo catalog response.");
     return payload.items.filter(m => m && m.type === "movie" && typeof m.title === "string" && typeof m.content_id === "string");
@@ -35,7 +46,7 @@
     ].filter(Boolean).join(" · ");
   }
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = {catalogParams, imageTarget, detailPath, movieRows, matchesContext, metadata};
+    module.exports = {catalogParams, imageTarget, detailPath, movieRows, matchesContext, metadata, playbackPath, movieReference};
     return;
   }
   const $ = id => document.getElementById(id);
@@ -45,6 +56,10 @@
   const profileID = app.dataset.profileId;
   let key = "", generation = 0, requestNumber = 0, detailNumber = 0, connected = false, busy = false;
   let cursors = [""], page = 0, query = "", sort = "title", nextCursor = "";
+  const primary = app.dataset.primary === "true";
+  const stateURL = new URL("./movie-night-state", location.href);
+  const actionURL = new URL("./movie-night-action", location.href);
+  let household = null, stateSequence = 0, saving = false, editRevision = null, detailsRevision = null, detailChoice = null, featureSequence = 0, verifiedFeature = "";
   const contextURL = new URL("./movie-night-context", location.href);
   const empty = node => node.replaceChildren();
   const setText = (id, value) => { $(id).textContent = value; };
@@ -59,6 +74,11 @@
     setText("detail-title", ""); setText("details-meta", ""); setText("overview", "");
     setText("connect-status", message);
     $("paging").hidden = true;
+    if (primary) {
+      featureSequence++; verifiedFeature = "";
+      $("start-movie").hidden = true; empty($("feature-poster")); $("feature-poster").hidden = true;
+      clearHousehold();
+    }
   }
   class AuthorityError extends Error {}
   async function json(url, init) {
@@ -107,6 +127,7 @@
       if (String(account.id) !== accountID) throw new AuthorityError("This API key belongs to a different Silo account.");
       connected = true; $("connect").hidden = true; $("catalog").hidden = false;
       $("query").value = ""; $("sort").value = "title"; query = ""; sort = "title"; cursors = [""]; page = 0;
+      if (primary) { await refreshHousehold(); }
       await loadPage(0);
     } catch (error) {
       if (g === generation) reset(message(error));
@@ -160,9 +181,9 @@
   $("clear-search").addEventListener("click", () => { $("query").value = ""; search(); });
   $("next").addEventListener("click", () => { if (nextCursor) { cursors[page + 1] = nextCursor; loadPage(page + 1); } });
   $("previous").addEventListener("click", () => { if (page > 0) loadPage(page - 1); });
-  $("disconnect").addEventListener("click", () => reset("Disconnected. Your API key has been cleared."));
+  $("disconnect").addEventListener("click", () => { reset("Disconnected. Your API key has been cleared."); if(primary) refreshHousehold(); });
   $("close-details").addEventListener("click", () => $("details").close());
-  $("details").addEventListener("close", () => { detailNumber++; empty($("detail-art")); $("detail-art").hidden = true; });
+  $("details").addEventListener("close", () => { detailNumber++; detailChoice = null; if(primary) $("choose-movie").hidden=true; empty($("detail-art")); $("detail-art").hidden = true; });
   function detail(movie) {
     setText("detail-title", movie.title);
     setText("details-meta", [metadata(movie), Array.isArray(movie.genres) ? movie.genres.filter(g => typeof g === "string").join(", ") : ""].filter(Boolean).join(" · "));
@@ -172,6 +193,9 @@
   }
   async function showDetails(movie) {
     const g = generation, r = ++detailNumber;
+    detailChoice = null; detailsRevision = household?.revision ?? null;
+    if(primary) $("choose-movie").hidden = true;
+    $("open-silo-detail").hidden = true;
     // Do not reveal cached detail metadata until the launch context is checked.
     try {
       await checkContext();
@@ -184,17 +208,180 @@
       if (g !== generation || r !== detailNumber || !$("details").open) return;
       if (result.type !== "movie" || result.content_id !== movie.content_id) throw new Error("Unexpected detail response");
       detail(result);
+      const ref = movieReference(result);
+      if (ref) {
+        $("open-silo-detail").href = "/item/" + encodeURIComponent(ref.id); $("open-silo-detail").hidden = false;
+        if(primary && household?.family.length && detailsRevision !== null) {
+          detailChoice = ref; $("choose-movie").hidden = false;
+        }
+      }
     } catch (error) {
       if (r !== detailNumber || g !== generation) return;
       if (error instanceof AuthorityError) reset(error.message);
       else { if ($("details").open) setText("overview", message(error)); else setText("summary", message(error)); }
     }
   }
+  function clearHousehold() {
+    stateSequence++; household = null; saving = false; editRevision = null;
+    $("household-dashboard").hidden = true; $("history-panel").hidden = true; $("family-editor").hidden = true;
+    $("edit-family").disabled = true; setText("household-subtitle", "Household not loaded.");
+    empty($("rotation-list")); empty($("history-list"));
+    setText("feature-title","Choose a movie"); setText("feature-meta",""); setText("feature-overview","");
+  }
+  async function stateRequest(url, init) {
+    await checkContext();
+    const result = await fetch(url, {...init, credentials:"same-origin", cache:"no-store", redirect:"error", signal:AbortSignal.timeout(18000)});
+    const payload = await result.json();
+    if (!result.ok) { const err=new Error(typeof payload.error==="string" ? payload.error : "Movie Night could not complete the request."); err.status=result.status; throw err; }
+    await checkContext();
+    if (!Array.isArray(payload.family) || !Array.isArray(payload.history) || !Number.isSafeInteger(payload.revision) || typeof payload.csrf!=="string") throw new Error("Invalid Movie Night state response.");
+    return payload;
+  }
+  function setSaving(value) {
+    saving = value;
+    for (const id of ["refresh-household","edit-family","save-family","save-picker","mark-watched","clear-feature","undo-watched","choose-movie"]) {
+      const el=$(id); if (el) el.disabled=value;
+    }
+    if (!value && household) {
+      $("edit-family").disabled = false;
+      $("save-picker").disabled = !!household.selected;
+      $("picker-select").disabled = !!household.selected;
+    }
+  }
+  function renderHousehold(next) {
+    if (!next) return;
+    const previous = household; household=next;
+    const initialized = next.family.length > 0;
+    $("edit-family").disabled = saving;
+    $("edit-family").textContent = initialized ? "Edit family" : "Set up family";
+    $("household-dashboard").hidden = !initialized;
+    $("history-panel").hidden = !initialized;
+    setText("household-subtitle", initialized ? next.picker + "’s turn to choose." : "Set up the order in which your family chooses movies.");
+    if (!initialized) {
+      if ($("family-editor").hidden) openFamily();
+      return;
+    }
+    const list=$("rotation-list"), picker=$("picker-select"); empty(list); empty(picker);
+    const offset=next.family.indexOf(next.picker);
+    const order=next.family.slice(offset).concat(next.family.slice(0,offset));
+    order.forEach((name,i)=>{
+      const li=document.createElement("li"), person=document.createElement("span"), badge=document.createElement("span");
+      person.textContent=name; badge.textContent=i===0?"Current":i===1?"Up next":""; if(i===0) li.className="current";
+      li.append(person,badge); list.append(li);
+    });
+    next.family.forEach(name=>{const option=document.createElement("option");option.value=name;option.textContent=name;picker.append(option);});
+    picker.value=next.picker; picker.disabled=!!next.selected; $("save-picker").disabled=saving||!!next.selected;
+    setText("rotation-note",next.selected?"Clear the selection before changing the picker.":"Mark a movie watched to advance the rotation.");
+    const film=next.selected;
+    $("featured").classList.toggle("unselected",!film);
+    $("mark-watched").hidden=!film; $("clear-feature").hidden=!film;
+    $("browse-movies").hidden=false; $("browse-movies").textContent=film?"Change movie":"Browse movies";
+    setText("feature-kicker",film?"Tonight’s feature":"Next movie");
+    setText("feature-title",film?film.title:"Choose a movie");
+    if(!film || film.id!==previous?.selected?.id) {
+      featureSequence++; verifiedFeature=""; $("start-movie").hidden=true;
+      empty($("feature-poster")); $("feature-poster").hidden=!film;
+      if(film) $("feature-poster").textContent=film.title;
+      setText("feature-meta",film?.year ? String(film.year) : "");
+      setText("feature-overview",film?(connected?"Loading movie artwork…":"Connect to Silo to load artwork and start playback."):"Browse your library to select the next feature.");
+    }
+    if(film && connected && verifiedFeature!==film.id) loadFeatured(film);
+    setText("history-heading","Viewing history ("+next.history.length+")");
+    empty($("history-list"));
+    if(!next.history.length) { const li=document.createElement("li");li.textContent="No movies marked watched yet."; $("history-list").append(li); }
+    for(const record of next.history) {
+      const li=document.createElement("li"), title=document.createElement("strong"), meta=document.createElement("span");
+      title.textContent=record.movie.title; const date=new Date(record.watched_at);
+      meta.textContent=record.picker+" · "+(Number.isNaN(date.getTime())?"":date.toLocaleDateString()); li.append(title,meta); $("history-list").append(li);
+    }
+    $("undo-watched").hidden=!next.can_undo;
+  }
+  function openFamily() {
+    if (!household || saving) return;
+    editRevision=household.revision; $("family-editor").hidden=false; $("family-names").value=household.family.join(", ");
+  }
+  async function refreshHousehold() {
+    if (!primary || saving) return;
+    const seq=++stateSequence;
+    try {
+      const next=await stateRequest(stateURL.href,{headers:{Accept:"application/json"}});
+      if(seq!==stateSequence || saving) return;
+      renderHousehold(next);
+      setText("household-status","");
+    } catch(error) {
+      if(seq!==stateSequence) return;
+      clearHousehold();
+      if(error instanceof AuthorityError) reset(error.message);
+      setText("household-status",error instanceof AuthorityError?error.message:"Unable to load saved Movie Night state. "+error.message);
+    }
+  }
+  async function mutate(action, fields={}, expectedRevision=household?.revision) {
+    if (!household || saving || expectedRevision==null) return false;
+    setSaving(true); stateSequence++;
+    const seq=stateSequence, previous=household;
+    setText("household-status","Saving…");
+    try {
+      const next=await stateRequest(actionURL.href,{method:"POST",headers:{Accept:"application/json","Content-Type":"application/json"},body:JSON.stringify({action,revision:expectedRevision,csrf:previous.csrf,...fields})});
+      if(seq!==stateSequence) return false;
+      setSaving(false); renderHousehold(next);
+      setText("household-status", action==="watched"?"Movie recorded. The next family member is up.":action==="undo"?"Last watched action undone.":"Saved.");
+      return true;
+    } catch(error) {
+      if(seq!==stateSequence) return false;
+      setSaving(false);
+      if(error instanceof AuthorityError) {reset(error.message);return false;}
+      // A failed response may have followed a successful write. Never retry automatically.
+      clearHousehold(); await refreshHousehold();
+      setText("household-status",error.message+" Review the current state before trying again.");
+      return false;
+    } finally { if(seq===stateSequence) setSaving(false); }
+  }
+  async function loadFeatured(film) {
+    if(!connected || !film || !detailPath(film.id)) return;
+    const g=generation, r=++featureSequence;
+    $("start-movie").hidden=true; verifiedFeature="";
+    try {
+      const result=await api(detailPath(film.id),g);
+      if(g!==generation || r!==featureSequence || household?.selected?.id!==film.id) return;
+      if(result.type!=="movie" || result.content_id!==film.id) throw new Error("Movie unavailable");
+      const poster=$("feature-poster"); empty(poster); poster.textContent=result.title; poster.hidden=false; addImage(poster,result.poster_url,"",true);
+      setText("feature-meta",metadata(result)); setText("feature-overview",result.overview||"");
+      const path=playbackPath(result.content_id); if(path){ $("start-movie").href=path; $("start-movie").hidden=false; verifiedFeature=film.id; }
+    } catch(error) {
+      if(g!==generation || r!==featureSequence) return;
+      if(error instanceof AuthorityError) reset(error.message);
+      else { setText("feature-overview","This movie could not be loaded from your current Silo library."); }
+    }
+  }
+  if(primary) {
+    $("refresh-household").addEventListener("click",refreshHousehold);
+    $("edit-family").addEventListener("click",openFamily);
+    $("cancel-family").addEventListener("click",()=>{$("family-editor").hidden=true; editRevision=null;});
+    $("family-editor").addEventListener("submit",async e=>{
+      e.preventDefault();
+      const family=$("family-names").value.split(",").map(x=>x.trim()).filter(Boolean);
+      if(await mutate("configure",{family},editRevision)){ $("family-editor").hidden=true;editRevision=null; }
+    });
+    $("picker-form").addEventListener("submit",e=>{e.preventDefault();mutate("picker",{picker:$("picker-select").value});});
+    $("browse-movies").addEventListener("click",()=>{(connected?$("query"):$("key")).focus(); (connected?$("catalog"):$("connect")).scrollIntoView({behavior:"smooth"});});
+    $("choose-movie").addEventListener("click",async ()=>{
+      if(detailChoice && await mutate("select",{movie:detailChoice},detailsRevision)){if($("details").open)$("details").close();$("household").scrollIntoView({behavior:"smooth"});}
+    });
+    $("clear-feature").addEventListener("click",()=>{if(confirm("Clear the featured movie?"))mutate("clear");});
+    $("mark-watched").addEventListener("click",()=>{if(confirm("Mark this movie watched and advance the rotation?"))mutate("watched");});
+    $("undo-watched").addEventListener("click",()=>mutate("undo"));
+    $("export-history").addEventListener("click",()=>{
+      if(!household)return; const {csrf, ...backup}=household;
+      const blob=new Blob([JSON.stringify(backup,null,2)],{type:"application/json"}), url=URL.createObjectURL(blob), a=document.createElement("a");
+      a.href=url; a.download="movie-night-backup-"+new Date().toISOString().slice(0,10)+".json"; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
+    });
+    refreshHousehold();
+  }
   // Identity checks renew the short-lived launch cookie via Silo, not via the API key.
   async function revalidate() {
-    if (!connected) return;
+    if (!connected && !primary) return;
     const g = generation;
-    try { await checkContext(); } catch (error) { if (g === generation) reset(message(error)); }
+    try { await checkContext(); if(primary && g===generation && !saving && $("family-editor").hidden) refreshHousehold(); } catch (error) { if (g === generation) reset(message(error)); }
   }
   setInterval(revalidate, 45000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) revalidate(); });

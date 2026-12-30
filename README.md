@@ -1,27 +1,27 @@
-# Movie Night for Silo — v0.2.0 library preview
+# Movie Night for Silo — v0.3.0
 
-Native Silo plugin for browsing the active household profile's movie catalog.
+Native Silo web plugin for household movie rotation, movie selection and viewing history.
 Target: Silo build-4006 (server source 99a7e168d6c2af4f7847b566bf4492939e7f22bb), Linux amd64, TrueNAS. Silo SDK v0.44.0, Go 1.27.5.
 
-## Upgrade from v0.1.0
-1. Back up your Silo configuration/database as usual. This is unsigned community plugin code; install only if you trust its source.
+## Upgrade
+1. Back up Silo's configuration/database. This is unsigned community plugin code; install only if you trust its source.
 2. As an administrator, open **Admin > Plugins > Catalog > Install from a file**.
-3. Upload the intact movie-night-silo-v0.2.0-linux-amd64.zip. The same plugin ID, community.movie-night, replaces the installed preview. Do not extract the ZIP or install it via the TrueNAS shell.
-4. Enable Movie Night if necessary, return to Silo, refresh, choose the intended household profile, and reopen Movie Night under Apps.
-5. Create a dedicated read-only key from the Silo web **Settings > API Keys** screen while acting through your primary profile. Label it Movie Night, select the intended profile in **Acts as**, and choose only the **catalog:read** scope. Save the key privately; Silo shows it once. Prefer HTTPS, or a trusted local network.
-6. Paste the key into the Movie Night connection form. Do not send the key in a chat or screenshot. Reopening or refreshing Movie Night requires entering the key again.
-7. Verify movie browsing, search, sorting, poster images, pagination, and movie details. Try a key bound to a different profile as a negative test: Silo must refuse it. Use that profile's own separate catalog-read key when testing a restricted household profile.
+3. Upload the intact movie-night-silo-v0.3.0-linux-amd64.zip. It has the same plugin ID, community.movie-night, and replaces the installed v0.2.0 preview. Do not extract the ZIP or install it via the TrueNAS shell.
+4. Enable Movie Night if necessary, return to the main Silo UI and reopen Movie Night using the primary profile.
+5. Enter family member names, separated by commas, in turn order; save. The first person becomes the current picker. Reorder in Edit family, or use the picker menu when no movie is selected. These names are Movie Night participants, not Silo user accounts.
+6. Connect your existing dedicated catalog:read API key. The same key used in v0.2.0 works. If needed, in Silo Settings > API Keys create a key with only catalog:read, preferably bound to the primary profile. The key is never persisted; refresh/reopen requires re-entry.
+7. Open a movie detail and click Select for Movie Night. The featured title should appear with its poster, overview and Start movie button. Start movie opens Silo's native web player with restart=1. Mark watched manually after returning to Movie Night; it records the movie, clears the selection and advances the turn. Undo last watched restores the previous selection and picker until any other successful edit.
+8. Reload Movie Night and verify that family order, selection and history remain. Check another browser/device using the same primary profile. Try marking watched simultaneously from two devices; one action should succeed, the other should receive a conflict (not create a duplicate).
+9. Use Export backup in the history panel to save the household JSON independently. This version does not import/restore JSON or migrate Home Assistant automatically.
 
-If catalog calls are refused, check the scope and account/profile selection. If the UI opens but artwork is absent, report the page and browser/network status without sharing signed URLs or credentials. If the installation fails, capture the error and relevant Silo logs (redact secrets). Roll back by reinstalling the v0.1.0 ZIP or disabling/uninstalling Movie Night.
-
-## Scope and architectural decision
-- No state storage, no movie nominations, no mutation, no playback or Home Assistant changes.
-- Read-only native Silo catalog API, using GET /api/v2/account/me, GET /api/v2/catalog and GET /api/v2/catalog/items/{id}. Account verification plus X-Profile-Id on every API request allow the native service to enforce its profile policy.
-- The build-4006 plugin launch cookie is scoped to plugin content, not the native catalog API. Its RuntimeHostServer implements ListLibraries and CheckMediaPresence, but not the SDK's ListLibraryMedia or ResolveCatalogImageURLs methods. The ordinary host catalog SDK also has no profile filter. Thus this release uses an explicitly supplied catalog:read key rather than reading browser token storage or exposing an unfiltered server-side catalog.
-- The API key stays in the tab's memory: never in a URL, persistent storage, plugin RPC, or artwork request. A dedicated, profile-bound catalog:read key is recommended. The UI cannot independently verify the key's declared scopes or whether it is profile-bound; Silo enforces the supplied credential and profile on each API read. An account key is not recommended because it may act as other profiles outside Movie Night.
-- A read-only authenticated context endpoint validates launch identity before and after API calls. If the current plugin launch account/profile changes or expires, results and the key are cleared; the client checks again periodically and on returning to the tab.
-- Artwork only uses host-generated, same-origin /api/v2/artwork/ URLs. Missing or expired artwork falls back to title cards.
-- Native plugin page for the Silo web client, not a Granary extension.
+## Security and storage
+- The Silo primary profile owns the household dashboard, family rotation, feature and viewing history. Other household profiles can browse their own permitted catalog but do not see or mutate the saved household record. This is intentional until a supported profile-scoped catalog authorization route can safely expose shared movie selections to restricted profiles.
+- State is stored using Silo's encrypted, versioned plugin instance state API, scoped to the plugin installation and a hashed account + primary profile identity. Every write uses compare-and-swap with the revision displayed by the client. The plugin refuses to write if the storage API is unavailable, data is invalid, or the revision is stale. Server replies include a process-bound anti-CSRF token for mutation protection; it is not saved or exported.
+- User-entered family names and movie reference (ID, title, year) are persisted. No API key, session credential, signed artwork URL or full catalog metadata is stored. The browser validates selection through the native profile-scoped catalog; the server validates its reference format, not independently its existence. Playback and refreshed artwork require a successful catalog read of the selected item. The Silo player independently enforces playback permissions.
+- The Silo login launch cookie only authorizes plugin content routes. Native catalog calls remain browser-only GET requests with the dedicated key and X-Profile-Id, as in v0.2.0; Movie Night's POST route changes only its own household state. The key remains in tab memory, never stored in a URL or plugin RPC. Prefer HTTPS.
+- History is not silently truncated. A single household record is bounded by the host's 256 KiB size limit and an upper bound of 500 history entries; future retention/export/import management will be needed before reaching the limit. Writes at the limit fail without deleting history.
+- Silo installations are replaced in place on upload. Back up the database and export the household before upgrades or uninstalling; uninstalling may remove plugin storage. No existing Home Assistant data, playback progress, Silo configuration, or catalog items are modified by the plugin. Actual playback may update Silo's own progress normally.
+- No automatic completion detection, nominations, separate child-profile editing, Home Assistant sync, poster-frame presets or Granary playback integration yet.
 
 ## Build/validate
 Run with Go 1.27.5 and Node:
@@ -33,20 +33,28 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64=v1 go build -buildvcs=false -trimp
 ./plugin manifest > manifest-release.json
 MOVIE_NIGHT_BINARY=./plugin go test -run TestPluginHandshake -v
 ```
+The ZIP contains the executable named plugin and its generated manifest named manifest.json at the archive root. Do not substitute the embedded manifest with its checksum placeholder.
 
-The Silo ZIP contains the executable named plugin and its generated manifest named manifest.json at the archive root. Do not substitute the embedded manifest with the checksum placeholder.
-
-Optional mocked browser integration test (requires Playwright and an installed Chromium):
+Optional DOM integration test (install jsdom 26 in a temporary location; no production dependency):
 ```sh
+npm install --prefix /tmp/movie-night-ui-test jsdom@26
 MOVIE_NIGHT_TEST_HTML=/tmp/movie-night-test.html go test -run TestRenderBrowserFixture
+NODE_PATH=/tmp/movie-night-ui-test/node_modules MOVIE_NIGHT_TEST_HTML=/tmp/movie-night-test.html node tests/household.dom.cjs
+```
+Optional browser catalog test (requires Playwright and Chromium):
+```sh
 MOVIE_NIGHT_TEST_HTML=/tmp/movie-night-test.html CHROMIUM_PATH=/path/to/chromium node tests/catalog.browser.cjs
 ```
 
-Manifest/route tests, JavaScript logic tests, vet, Linux amd64 compilation, executable manifest and archive checksum were verified. Subprocess handshake could not run because this environment denies listening on Unix sockets. Browser integration could not run because the Chromium executable was unavailable. Live Silo catalog and artwork compatibility remain to be confirmed on the user's server.
+Manifest/route and state tests, including authorization, stale revisions, concurrent writes, rotation, undo, and corrupt-state handling, plus client logic and mocked DOM integration tests, were verified. Live Silo storage and playback handoff remain to be tested. The execution environment does not provide a usable Chromium binary or allow Unix socket listener creation for the real plugin handshake.
 
 ## Upstream references
 - https://github.com/Silo-Server/silo-server/tree/99a7e168d6c2af4f7847b566bf4492939e7f22bb
 - https://github.com/Silo-Server/silo-plugin-sdk/tree/v0.44.0
 
-## Next milestones
-Seamless profile-scoped catalog access when supported by Silo; shared household state; configurable family rotation; movie selection, watched and undo; migration from Home Assistant; backup/export and optional Home Assistant synchronization.
+## Roadmap
+- Confirm storage persistence and native playback in live Silo.
+- Add profile-safe multi-profile household interactions, nominations and automatic completion detection.
+- Add featured poster frames: modern multiplex, Art Deco, classic marquee, minimal aluminum, wood and neon; customizable lighting, glass reflections, theater branding, dynamic signage and full-screen portrait marquee mode.
+- Migrate from Home Assistant; backup import and optional HA synchronization.
+- Explore native Silo embedded navigation and Granary playback handoff.

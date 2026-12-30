@@ -18,6 +18,10 @@ const fs = require("node:fs");
     if (path === root+"movie-night-context") {
       assert.equal(req.headers().authorization, undefined); return send({account_id:"7",profile_id:profile});
     }
+    if (path === root+"movie-night-state") {
+      assert.equal(req.headers().authorization, undefined);
+      return send({schema:1, family:["Alex","Jamie"],picker:"Alex",selected:null,history:[],can_undo:false,revision:1,csrf:"mock"});
+    }
     assert.equal(req.headers().authorization,"Bearer sa_example_test");
     assert.equal(req.headers()["x-profile-id"],"p1");
     assert.equal(req.method(),"GET");

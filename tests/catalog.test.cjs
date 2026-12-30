@@ -31,3 +31,10 @@ test("catalog strips nonmovie or malformed entries", () => {
   assert.throws(()=>movieRows({wrong:[]}));
   assert.equal(metadata({year:1995,runtime:170,content_rating:"R"}),"1995 · R · 170 min");
 });
+test("native playback path starts from beginning; invalid movie IDs rejected", () => {
+ const {playbackPath,movieReference}=require("../web/catalog.js");
+ assert.equal(playbackPath("movie:heat-1995"),"/watch/movie%3Aheat-1995?restart=1");
+ assert.equal(playbackPath("movie:../a"),"");
+ assert.deepEqual(movieReference({content_id:"movie:heat",title:" Heat ",year:1995}),{id:"movie:heat",title:"Heat",year:1995});
+ assert.equal(movieReference({content_id:"series:x",title:"A"}),null);
+});

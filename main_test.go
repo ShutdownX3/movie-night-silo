@@ -15,7 +15,7 @@ func TestManifest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(m.GetHttpRoutes()) != 3 || len(m.GetCapabilities()) != 1 {
+	if len(m.GetHttpRoutes()) != 5 || len(m.GetCapabilities()) != 1 {
 		t.Fatal("unexpected manifest routes/capabilities")
 	}
 	d := m.GetHttpRoutes()[0]
@@ -23,8 +23,8 @@ func TestManifest(t *testing.T) {
 		t.Fatal("unexpected navigation descriptor")
 	}
 	for _, route := range m.GetHttpRoutes() {
-		if route.GetAccess() != "authenticated" || route.GetMethod() != "GET" {
-			t.Fatal("route must be authenticated and read-only")
+		if route.GetAccess() != "authenticated" || route.GetMethod() != routeMethod(route.GetPath()) {
+			t.Fatal("route does not match its authenticated method")
 		}
 	}
 	if m.GetCapabilities()[0].GetType() != "http_routes.v1" {

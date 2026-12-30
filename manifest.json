@@ -1,6 +1,6 @@
 {
   "plugin_id": "community.movie-night",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "checksum": "__CHECKSUM__",
   "silo_api_version": "v1",
   "category": "Family",
@@ -15,7 +15,7 @@
       "type": "http_routes.v1",
       "id": "movie-night",
       "display_name": "Movie Night",
-      "description": "Authenticated, read-only Movie Night catalog browser."
+      "description": "Authenticated household movie rotation and catalog browser."
     }
   ],
   "http_routes": [
@@ -39,13 +39,25 @@
       "method": "GET",
       "path": "/movie-night-context",
       "access": "authenticated"
+    },
+    {
+      "id": "movie-night-state",
+      "method": "GET",
+      "path": "/movie-night-state",
+      "access": "authenticated"
+    },
+    {
+      "id": "movie-night-action",
+      "method": "POST",
+      "path": "/movie-night-action",
+      "access": "authenticated"
     }
   ],
   "presentation": {
     "display_name": "Movie Night",
     "summary": "A family movie night companion for Silo.",
-    "description_markdown": "Read-only movie library browser with search, posters, movie details and profile-aware Silo catalog access.",
-    "setup_markdown": "Open Movie Night from the Silo sidebar with a selected profile. Connect a dedicated Silo catalog:read API key to browse movies. The key stays in the browser tab and is not persisted.",
+    "description_markdown": "Persistent household turn order, featured movie, viewing history, and profile-aware movie library.",
+    "setup_markdown": "Open Movie Night through your primary Silo profile, configure your family rotation, and connect a dedicated catalog:read API key to select movies.",
     "publisher_name": "Movie Night community project",
     "license_spdx": "NOASSERTION"
   }
