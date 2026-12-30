@@ -161,6 +161,7 @@
     const initialRequest = requestNumber;
     if(primary)await refreshHousehold();
     if(connected && requestNumber === initialRequest)await loadPage(0);
+    if(primary)updateCinemaBackdrop();
   }
   async function initializeConnection(){
     if(busy)return;busy=true;$("connect-button").disabled=true;
@@ -323,7 +324,7 @@
   }
   function clearHousehold() {
     stateSequence++; household = null; saving = false; editRevision = null;
-    $("household-dashboard").hidden = true; $("history-panel").hidden = true; $("family-editor").hidden = true;
+    $("household-dashboard").hidden = true; updateCinemaBackdrop(); $("history-panel").hidden = true; $("family-editor").hidden = true;
     if($("rotation-dialog").open)$("rotation-dialog").close();
     $("open-rotation").disabled = true; $("open-scene").disabled=true;
     closeScene(); $("rotation-view").hidden=true;setText("household-title", "Movie Night");
@@ -362,6 +363,7 @@
     $("history-panel").hidden = !initialized;
     setText("household-title", initialized ? next.picker + "’s Pick" : "Movie Night");
     if (!initialized) {
+      updateCinemaBackdrop();
       if (!previous && $("family-editor").hidden) openFamily();
       return;
     }
@@ -402,6 +404,25 @@
       meta.textContent=record.picker+" · "+(Number.isNaN(date.getTime())?"":date.toLocaleDateString()); li.append(title,meta); $("history-list").append(li);
     }
     $("undo-watched").hidden=!next.can_undo;
+    updateCinemaBackdrop();
+  }
+  function updateCinemaBackdrop(){
+    const backdrop=$("cinema-backdrop"),stage=$("featured");
+    if(!backdrop||!stage)return;
+    const visible=!$("household-dashboard").hidden;
+    backdrop.hidden=!visible;
+    document.body.classList.toggle("cinema-active",visible);
+    if(!visible)return;
+    // Document coordinates (not viewport coordinates) keep the image anchored
+    // while scrolling. Extend to the hero, then fade out before the catalog.
+    const base=document.body.getBoundingClientRect().top;
+    const bottom=Math.max(0,stage.getBoundingClientRect().bottom-base);
+    const catalog=$("catalog");
+    const catalogTop=catalog.hidden?Infinity:catalog.getBoundingClientRect().top-base;
+    const height=Math.ceil(Math.max(bottom+28,Math.min(window.innerHeight,catalogTop)));
+    const fadeStart=Math.max(0,Math.min(bottom-84,height-120));
+    backdrop.style.setProperty("--cinema-height",height+"px");
+    backdrop.style.setProperty("--cinema-fade-start",Math.round(fadeStart)+"px");
   }
   function applyScene(look) {
     const stage=$("featured");
@@ -409,6 +430,12 @@
     stage.dataset.frame=look.frame; stage.dataset.background=look.background;
     stage.style.setProperty("--scene-dim",String(look.dim/100));
     stage.style.setProperty("--scene-light",String(look.light/100));
+    const backdrop=$("cinema-backdrop");
+    if(backdrop){
+      backdrop.dataset.background=look.background;
+      backdrop.style.setProperty("--scene-dim",String(look.dim/100));
+    }
+    updateCinemaBackdrop();
     const sign=$("marquee-sign");sign.hidden=look.sign==="off";
     sign.textContent=look.sign==="custom"?(look.sign_text||"Movie Night"):look.sign==="now"?"Now showing":look.sign==="soon"?"Coming soon":household?.selected?"Now showing":"Coming soon";
   }
@@ -551,6 +578,7 @@
       if(result.type!=="movie" || result.content_id!==film.id) throw new Error("Movie unavailable");
       const poster=$("feature-poster"); empty(poster); poster.textContent=result.title; poster.hidden=false; addImage(poster,result.poster_url,"",true);
       setText("feature-meta",metadata(result)); setText("feature-overview",result.overview||"");
+      updateCinemaBackdrop();
       const path=playbackPath(result.content_id); if(path){ $("start-movie").href=path; $("start-movie").hidden=false; verifiedFeature=film.id; }
     } catch(error) {
       if(g!==generation || r!==featureSequence) return;
@@ -560,6 +588,11 @@
   }
   if(primary) {
     wireScene();
+    window.addEventListener("resize",updateCinemaBackdrop);
+    if(typeof ResizeObserver==="function"){
+      const backdropObserver=new ResizeObserver(updateCinemaBackdrop);
+      for(const node of [app,$("featured"),$("household-dashboard")])backdropObserver.observe(node);
+    }
     $("refresh-household").addEventListener("click",refreshHousehold);
     $("open-rotation").addEventListener("click",openRotation);
     $("close-rotation").addEventListener("click",()=>$("rotation-dialog").close());

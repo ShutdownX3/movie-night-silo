@@ -28,12 +28,21 @@ dialog{color:var(--text);background:var(--panel);border:1px solid var(--line);bo
 @media(min-width:1000px){.grid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}}
 @media(max-width:500px){.profile{text-align:left}.toolbar select{flex:1}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 12px}.toolbar input{flex-basis:65%}.detail-body{padding:18px}}
 
-/* The theater stage is intentionally not a card. The photo fades into Silo's page. */
-.feature.theater{--scene-dim:.55;--scene-light:.7;--scene-image:url("./movie-night-theater-deco.webp");position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(200px,330px) minmax(0,1fr);align-items:center;gap:clamp(28px,5vw,76px);min-height:510px;padding:clamp(30px,5vw,72px);border:0;border-radius:0;background:#08090d;overflow:hidden;color:#f5f3ef;margin-inline:calc(-1 * clamp(16px,4vw,56px))}
-.theater[data-background="modern"]{--scene-image:url("./movie-night-theater-modern.webp")}.theater[data-background="palace"]{--scene-image:url("./movie-night-theater-palace.webp")}
-.theater::before,.theater::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
-.theater::before{background-image:var(--scene-image);background-size:cover;background-position:center 52%;opacity:calc(1 - var(--scene-dim))}
-.theater::after{background:linear-gradient(90deg,#08090d35 0%,#08090d15 27%,#08090da0 55%,#08090ddd 100%),linear-gradient(0deg,var(--base),transparent 12%,transparent 88%,#08090d70)}
+/* A single full-page backdrop, independent of the constrained content width. */
+body{position:relative;isolation:isolate}
+.cinema-backdrop{--scene-dim:.55;--scene-image:url("./movie-night-theater-deco.webp");--cinema-height:100vh;--cinema-fade-start:76%;position:absolute;z-index:-1;inset:0 0 auto;height:var(--cinema-height);overflow:hidden;pointer-events:none;background:#08090d}
+.cinema-backdrop[data-background="modern"]{--scene-image:url("./movie-night-theater-modern.webp")}
+.cinema-backdrop[data-background="palace"]{--scene-image:url("./movie-night-theater-palace.webp")}
+.cinema-backdrop::before,.cinema-backdrop::after{content:"";position:absolute;pointer-events:none}
+.cinema-backdrop::before{inset:-5px;background-image:var(--scene-image);background-size:cover;background-position:center 44%;filter:blur(2px);opacity:calc(1 - var(--scene-dim))}
+.cinema-backdrop::after{inset:0;background:linear-gradient(to bottom,transparent var(--cinema-fade-start),var(--base) 100%),linear-gradient(90deg,#08090d35 0%,#08090d10 25%,#08090d75 62%,#08090da0 100%),linear-gradient(180deg,#08090d62,transparent 30%)}
+.cinema-active header,.cinema-active .household-top,.cinema-active .scene-editor{color:#f5f3ef;text-shadow:0 2px 14px #000a}
+.cinema-active header .muted,.cinema-active header .version,.cinema-active .scene-editor label,.cinema-active .scene-editor .scene-note{color:#d6d3d0}
+.cinema-active header .profile strong{color:#f5f3ef}
+:root[data-theme="light"] .cinema-active header .profile a{color:#f5f3ef}
+.cinema-active .household-top button,.cinema-active .scene-editor button:not(.primary),.cinema-active .scene-editor input,.cinema-active .scene-editor select{background:#17171bd9;color:#f5f3ef;border-color:#ffffff35}
+.cinema-active .scene-editor{border-color:#ffffff35}
+.feature.theater{--scene-dim:.55;--scene-light:.7;position:relative;display:grid;grid-template-columns:minmax(200px,330px) minmax(0,1fr);align-items:center;gap:clamp(28px,5vw,76px);min-height:510px;padding:clamp(30px,5vw,72px);border:0;border-radius:0;background:transparent;overflow:visible;color:#f5f3ef;margin-inline:calc(-1 * clamp(16px,4vw,56px))}
 .theater .feature-copy{position:relative;min-width:0;text-shadow:0 2px 20px #000b;max-width:690px}
 .theater .feature-copy h2{font-size:clamp(32px,4.25vw,62px);line-height:1.08;letter-spacing:-.045em;overflow-wrap:anywhere;margin:12px 0 18px}
 .theater .feature-copy p{color:#e2e0dc;line-height:1.65;max-width:63ch}.theater .feature-copy .muted{color:#dbd5cc}
@@ -65,12 +74,13 @@ dialog{color:var(--text);background:var(--panel);border:1px solid var(--line);bo
 .theater[data-frame="walnut"] .marquee-frame::before{border:1px solid #a57446;box-shadow:0 0 0 2px #332116}
 .theater[data-frame="walnut"] .marquee-sign{background:#21160f;border-color:#9a7048;color:#ffdfb7}
 .scene-editor{margin:0 0 18px;padding:18px 0 20px;border-block:1px solid var(--line)}.scene-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:14px}.scene-controls label{display:flex;flex-direction:column;gap:6px;color:var(--muted);font-size:12px;font-weight:650}.scene-controls label :is(input,select){width:100%;font-size:14px;color:var(--text);font-weight:400}.scene-controls input[type="range"]{accent-color:var(--accent);padding:10px 0;border:none}.scene-editor .actions{margin-top:15px}.preset-controls{display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-top:14px}.preset-controls label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:6px;min-width:140px;flex:1}.preset-controls label :is(select,input){width:100%;font-size:14px}.preset-controls button{padding:11px 13px}.scene-editor h3{margin-bottom:12px}.scene-note{font-size:13px;color:var(--muted);margin-top:10px}
-@media(max-width:800px){.feature.theater{grid-template-columns:minmax(150px,230px) minmax(0,1fr);gap:24px;min-height:390px;padding:28px 22px}.theater::after{background:linear-gradient(90deg,#08090d20,#08090da0 54%,#08090de0),linear-gradient(0deg,var(--base),transparent 10%)}}
-@media(max-width:560px){.toolbar input{flex:1 0 100%}.toolbar select{flex:1;min-width:145px}.feature.theater{grid-template-columns:1fr;gap:26px;padding:28px 22px 40px;text-align:center}.theater .marquee-frame{max-width:230px}.theater .feature-copy .actions{justify-content:center}.theater::after{background:linear-gradient(0deg,var(--base),#08090df0 18%,#08090da0 55%,transparent 85%)}.theater .feature-copy h2{font-size:34px}.scene-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:800px){.feature.theater{grid-template-columns:minmax(150px,230px) minmax(0,1fr);gap:24px;min-height:390px;padding:28px 22px}}
+@media(max-width:560px){.toolbar input{flex:1 0 100%}.toolbar select{flex:1;min-width:145px}.feature.theater{grid-template-columns:1fr;gap:26px;padding:28px 22px 40px;text-align:center}.theater .marquee-frame{max-width:230px}.theater .feature-copy .actions{justify-content:center}.cinema-backdrop::after{background:linear-gradient(to bottom,transparent var(--cinema-fade-start),var(--base) 100%),linear-gradient(180deg,#08090d4d,transparent 35%,#08090d90 70%,#08090db8)}.theater .feature-copy h2{font-size:34px}.scene-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <script src="./movie-night.js" defer></script>
 </head>
 <body>
+{{if .IsPrimary}}<div id="cinema-backdrop" class="cinema-backdrop" data-background="deco" aria-hidden="true" hidden></div>{{end}}
 <main id="app" data-account-id="{{.AccountID}}" data-profile-id="{{.ProfileID}}" data-primary="{{.IsPrimary}}">
 <header><div class="brand"><div class="mark" aria-hidden="true">🎬</div><div><h1>Movie Night</h1><div class="version">v{{.Version}}</div></div></div><div class="profile"><span class="muted">Active household profile</span><strong>{{.Profile}}{{if .IsPrimary}} <span class="muted">(primary)</span>{{end}}</strong><span class="muted">Signed in as {{.Account}}</span><br><a href="/">Return to Silo</a></div></header>
 {{if .HasProfile}}

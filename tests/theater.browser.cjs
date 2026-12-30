@@ -3,7 +3,7 @@ const fs=require("fs"),assert=require("node:assert/strict");
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||"/usr/bin/chromium",args:["--no-sandbox","--disable-dev-shm-usage","--single-process","--disable-gpu"],headless:true,timeout:15000});
  try {
- const p=await browser.newPage({viewport:{width:1440,height:1050},deviceScaleFactor:1});
+ const p=await browser.newPage({viewport:{width:2048,height:1080},deviceScaleFactor:1});
  const root="/api/v2/plugin-content/plugins/42/",origin="https://silo.test",film={content_id:"movie-tmdb-949",type:"movie",title:"The Last Screening",year:2026,content_rating:"PG-13",runtime:112,overview:"On the eve of its final show, a neighborhood cinema becomes the setting for an unexpected reunion.",poster_url:"/api/v2/artwork/fixture"};
  let state={schema:1,family:["Jamie","Alex"],picker:"Jamie",selected:{id:film.content_id,title:film.title,year:film.year},history:[],can_undo:false,revision:1,csrf:"test"};
  const errors=[];p.on("pageerror",e=>errors.push(e.message));
@@ -28,19 +28,35 @@ const fs=require("fs"),assert=require("node:assert/strict");
  await p.locator("#start-movie").waitFor({state:"visible"});
  await p.evaluate(()=>document.fonts.ready);
  await p.waitForTimeout(200);
+ const assertBackdrop=async()=>{
+  await p.waitForFunction(()=>{
+   const b=document.querySelector("#cinema-backdrop").getBoundingClientRect(),f=document.querySelector("#featured").getBoundingClientRect();
+   return Math.abs(b.x)<1&&Math.abs(b.y+scrollY)<1&&Math.abs(b.width-document.documentElement.clientWidth)<1&&b.bottom>=f.bottom+20;
+  });
+  assert.equal(await p.locator("#featured").evaluate(el=>getComputedStyle(el).backgroundColor),"rgba(0, 0, 0, 0)");
+  assert.equal(await p.locator("#cinema-backdrop").evaluate(el=>getComputedStyle(el,"::before").filter),"blur(2px)");
+ };
+ await assertBackdrop();
+ assert.equal(await p.locator("#cinema-backdrop").getAttribute("data-background"),"deco");
+ const closedHeight=(await p.locator("#cinema-backdrop").boundingBox()).height;
  if(process.env.MOVIE_NIGHT_SCREENSHOTS)await p.screenshot({path:process.env.MOVIE_NIGHT_SCREENSHOTS+"/deco.png"});
  await p.locator("#open-scene").click();
+ await assertBackdrop();
+ assert.ok((await p.locator("#cinema-backdrop").boundingBox()).height>closedHeight);
  for (const frame of ["deco","multiplex","classic","minimal","neon","walnut"]){
   await p.locator("#scene-frame").selectOption(frame);
   assert.equal(await p.locator("#featured").getAttribute("data-frame"),frame);
   assert.ok((await p.locator(".marquee-frame").boundingBox()).width>200);
  }
- await p.locator("#scene-background").selectOption("palace");await p.locator("#scene-frame").selectOption("classic");
+ await p.locator("#scene-background").selectOption("palace");
+ assert.equal(await p.locator("#cinema-backdrop").getAttribute("data-background"),"palace");
+ await p.locator("#scene-dim").fill("63");
+ assert.equal(await p.locator("#cinema-backdrop").evaluate(el=>el.style.getPropertyValue("--scene-dim")),"0.63");await p.locator("#scene-frame").selectOption("classic");
  await p.locator("#scene-preset-name").fill("Palace");await p.locator("#scene-save-preset").click();
  await p.getByText("Scene preferences saved.").waitFor();assert.equal(state.scene.presets[0].name,"Palace");
  await p.locator("#scene-cancel").click();if(process.env.MOVIE_NIGHT_SCREENSHOTS)await p.screenshot({path:process.env.MOVIE_NIGHT_SCREENSHOTS+"/classic.png"});
- await p.setViewportSize({width:390,height:844});if(process.env.MOVIE_NIGHT_SCREENSHOTS)await p.screenshot({path:process.env.MOVIE_NIGHT_SCREENSHOTS+"/mobile.png",fullPage:true});
+ await p.setViewportSize({width:390,height:844});await assertBackdrop();if(process.env.MOVIE_NIGHT_SCREENSHOTS)await p.screenshot({path:process.env.MOVIE_NIGHT_SCREENSHOTS+"/mobile.png",fullPage:true});
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
- assert.deepEqual(errors,[]); console.log("Real Chromium: desktop and mobile rendering, six frame switches, scene save, no horizontal overflow.");
+ assert.deepEqual(errors,[]); console.log("Real Chromium: full-bleed backdrop at 2048px and phone widths, dynamic backdrop height, live background and dim controls, six frame switches, scene save, no horizontal overflow.");
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1)});

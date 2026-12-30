@@ -1,7 +1,10 @@
-# Movie Night for Silo — v0.4.0
+# Movie Night for Silo — v0.4.1
 
 Native Silo web plugin for household movie rotation, movie selection and viewing history.
 Target: Silo build-4006 (server source 99a7e168d6c2af4f7847b566bf4492939e7f22bb), Linux amd64, TrueNAS. Silo SDK v0.44.0, Go 1.27.5.
+
+## v0.4.1 full-bleed cinema
+The selected theater photo extends edge-to-edge from the top of the page behind the header and feature, with a subtle background-only blur and a bottom fade into the Silo page color. The background height follows responsive content and scene editor changes. Existing scene settings and all household data remain unchanged.
 
 ## v0.4.0 theater presentation
 The immersive hero replaces the featured card. Customize theater opens live controls for six CSS-rendered frames (Art Deco, Multiplex, Classic marquee, Minimalist, Neon, Walnut), three bundled original AI-generated cinema photographs, background dimming, frame glow, and automatic/fixed/custom/off signage. Choose a built-in preset or save up to 12 named custom combinations. Save scene commits the active scene; Save preset also saves the active scene. Cancel restores the last saved scene. Scenes are stored as optional validated household preferences using the existing revision-checked state API; changing a scene does not invalidate watched undo. Existing data without scene settings uses defaults. Downgrading to an older build and then writing household state may discard the new scene settings; keep the current backup and source.
@@ -15,7 +18,7 @@ Supports the actual deterministic Silo movie IDs (movie-tmdb-..., movie-imdb-tt.
 ## Upgrade
 1. Back up Silo's configuration/database. This is unsigned community plugin code; install only if you trust its source.
 2. As an administrator, open **Admin > Plugins > Catalog > Install from a file**.
-3. Upload the intact movie-night-silo-v0.4.0-linux-amd64.zip. It has the same plugin ID, community.movie-night, and replaces the installed v0.3.3 release with backward-readable household data. Do not extract the ZIP or install it via the TrueNAS shell.
+3. Upload the intact movie-night-silo-v0.4.1-linux-amd64.zip. It has the same plugin ID, community.movie-night, and replaces the installed v0.4.0 release with backward-readable household data. Do not extract the ZIP or install it via the TrueNAS shell.
 4. Enable Movie Night if necessary, return to the main Silo UI and reopen Movie Night using the primary profile.
 5. If not already configured, enter family member names, separated by commas, in turn order; save. The first person becomes the current picker. Reorder using Family rotation > Edit family, or use the picker menu when no movie is selected. These names are Movie Night participants, not Silo user accounts.
 6. The saved catalog connection should reconnect automatically. If prompted, connect your existing dedicated catalog:read API key. The same key used in v0.2.0 works. If needed, in Silo Settings > API Keys create a key with only catalog:read, preferably bound to the primary profile. Enter it once and click Save & connect. Subsequent reloads automatically connect using the saved server-side credential. Forget saved key removes the saved connection but does not revoke the key in Silo.

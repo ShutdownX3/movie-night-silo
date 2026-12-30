@@ -42,7 +42,7 @@ var theaterModern []byte
 //go:embed web/theaters/palace.webp
 var theaterPalace []byte
 
-const version = "0.4.0"
+const version = "0.4.1"
 
 var page = template.Must(template.New("movie-night").Parse(pageHTML))
 
