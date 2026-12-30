@@ -1,6 +1,6 @@
 {
   "plugin_id": "community.movie-night",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "checksum": "__CHECKSUM__",
   "silo_api_version": "v1",
   "category": "Family",
@@ -87,12 +87,30 @@
       "method": "GET",
       "path": "/movie-night-font-license.txt",
       "access": "authenticated"
+    },
+    {
+      "id": "movie-night-theater-deco",
+      "method": "GET",
+      "path": "/movie-night-theater-deco.webp",
+      "access": "authenticated"
+    },
+    {
+      "id": "movie-night-theater-modern",
+      "method": "GET",
+      "path": "/movie-night-theater-modern.webp",
+      "access": "authenticated"
+    },
+    {
+      "id": "movie-night-theater-palace",
+      "method": "GET",
+      "path": "/movie-night-theater-palace.webp",
+      "access": "authenticated"
     }
   ],
   "presentation": {
     "display_name": "Movie Night",
     "summary": "A family movie night companion for Silo.",
-    "description_markdown": "Persistent household turn order, featured movie, viewing history and securely remembered catalog connection.",
+    "description_markdown": "Persistent household movie rotation, cinematic theater scenes, featured movie, viewing history and securely remembered catalog connection.",
     "setup_markdown": "Configure your family rotation and connect a dedicated Silo catalog:read key once per profile. Silo encrypts the saved credential.",
     "publisher_name": "Movie Night community project",
     "license_spdx": "NOASSERTION"

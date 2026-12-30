@@ -15,7 +15,7 @@ func TestManifest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(m.GetHttpRoutes()) != 11 || len(m.GetCapabilities()) != 1 {
+	if len(m.GetHttpRoutes()) != 14 || len(m.GetCapabilities()) != 1 {
 		t.Fatal("unexpected manifest routes/capabilities")
 	}
 	d := m.GetHttpRoutes()[0]

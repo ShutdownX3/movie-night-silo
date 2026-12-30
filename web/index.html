@@ -27,6 +27,46 @@ dialog{color:var(--text);background:var(--panel);border:1px solid var(--line);bo
 @media(max-width:800px){.feature{grid-template-columns:minmax(86px,130px) 1fr;padding:16px;gap:15px}}
 @media(min-width:1000px){.grid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}}
 @media(max-width:500px){.profile{text-align:left}.toolbar select{flex:1}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 12px}.toolbar input{flex-basis:65%}.detail-body{padding:18px}}
+
+/* The theater stage is intentionally not a card. The photo fades into Silo's page. */
+.feature.theater{--scene-dim:.55;--scene-light:.7;--scene-image:url("./movie-night-theater-deco.webp");position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(200px,330px) minmax(0,1fr);align-items:center;gap:clamp(28px,5vw,76px);min-height:510px;padding:clamp(30px,5vw,72px);border:0;border-radius:0;background:#08090d;overflow:hidden;color:#f5f3ef;margin-inline:calc(-1 * clamp(16px,4vw,56px))}
+.theater[data-background="modern"]{--scene-image:url("./movie-night-theater-modern.webp")}.theater[data-background="palace"]{--scene-image:url("./movie-night-theater-palace.webp")}
+.theater::before,.theater::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
+.theater::before{background-image:var(--scene-image);background-size:cover;background-position:center 52%;opacity:calc(1 - var(--scene-dim))}
+.theater::after{background:linear-gradient(90deg,#08090d35 0%,#08090d15 27%,#08090da0 55%,#08090ddd 100%),linear-gradient(0deg,var(--base),transparent 12%,transparent 88%,#08090d70)}
+.theater .feature-copy{position:relative;min-width:0;text-shadow:0 2px 20px #000b;max-width:690px}
+.theater .feature-copy h2{font-size:clamp(32px,4.25vw,62px);line-height:1.08;letter-spacing:-.045em;overflow-wrap:anywhere;margin:12px 0 18px}
+.theater .feature-copy p{color:#e2e0dc;line-height:1.65;max-width:63ch}.theater .feature-copy .muted{color:#dbd5cc}
+.theater #feature-meta{font-size:14px;font-weight:600;color:#ded8ce}.theater #feature-overview{margin-top:14px}
+.theater .feature-copy .actions{gap:9px;margin-top:24px}
+.theater .feature-copy button{background:#17171bd9;color:#f5f3ef;border-color:#ffffff35;backdrop-filter:blur(8px);border-radius:999px}.theater .feature-copy button:hover{border-color:var(--accent)}
+.theater .actions a.play::before{content:"";display:inline-block;width:13px;height:13px;margin-right:8px;background:currentColor;clip-path:polygon(0 0,100% 50%,0 100%);vertical-align:-1px}.theater .actions a.play{border-radius:999px;box-shadow:0 5px 22px #0005;text-shadow:none;padding:12px 22px}
+.theater .feature-kicker{display:block;font-weight:650;letter-spacing:.045em;text-transform:uppercase;font-size:12px}
+.marquee-frame{position:relative;min-width:0;align-self:center;width:100%;max-width:330px;margin-inline:auto;padding:17px;box-shadow:0 25px 50px #000b,0 0 35px rgb(255 197 104 / calc(var(--scene-light) * .34));background:linear-gradient(145deg,#e9cea0 0%,#735230 24%,#d5ae70 44%,#4f3820 61%,#c6a36e 89%);border:1px solid #f3d69b;border-radius:3px}
+.marquee-frame::before{content:"";position:absolute;inset:5px;pointer-events:none;border:2px solid #e5c28c;box-shadow:0 0 0 2px #62492f,inset 0 0 0 2px #59452e;opacity:.9}
+.marquee-inner{position:relative;background:#070709;border:2px solid #08080a;padding:5px;box-shadow:inset 0 0 14px #000,0 0 6px #000a}
+.theater .feature-poster{width:100%;aspect-ratio:2/3;border:0;border-radius:0;background:radial-gradient(ellipse at 50% 32%,#34313a,#15151c 70%);color:#e8e6df;box-shadow:none;font-size:clamp(16px,2.1vw,25px);font-weight:650;overflow-wrap:anywhere;padding:16px}
+.theater .feature-poster img{object-fit:contain;background:#08080a}
+.marquee-inner::after{content:"";position:absolute;inset:5px;pointer-events:none;background:linear-gradient(125deg,#fff0 12%,rgb(255 255 255 / calc(var(--scene-light) * .09)) 24%,#fff0 43%);box-shadow:inset 0 0 14px rgb(255 233 189 / calc(var(--scene-light) * .27))}
+.marquee-sign{position:relative;display:grid;place-items:center;min-height:33px;padding:7px 7px 5px;background:linear-gradient(#412b18,#1c110c);color:#ffe8b8;border:1px solid #b08e5b;text-shadow:0 0 10px rgb(255 200 98 / var(--scene-light));font-weight:750;font-size:clamp(10px,1.2vw,15px);text-transform:uppercase;letter-spacing:.14em;text-align:center;overflow-wrap:anywhere;line-height:1.24;margin-top:7px}
+.theater[data-frame="multiplex"] .marquee-frame{padding:15px;background:repeating-linear-gradient(0deg,#a1a1a407 0 1px,#0000000c 1px 2px),linear-gradient(125deg,#e0e0e1,#53575d 27%,#b7bdc1 48%,#41454a 70%,#cdd0d2);border-color:#bfc3c7;box-shadow:0 25px 40px #000b,0 0 34px rgb(225 236 255 / calc(var(--scene-light) * .32))}
+.theater[data-frame="multiplex"] .marquee-frame::before{border:1px solid #a8abb1;box-shadow:0 0 0 2px #4b4f54}
+.theater[data-frame="multiplex"] .marquee-sign{background:linear-gradient(#292c32,#0e121b);color:#ebf6ff;border-color:#707880}
+.theater[data-frame="classic"] .marquee-frame{padding:24px;border:2px solid #ab7841;background-color:#5d1a1c;background-image:radial-gradient(circle,rgb(255 240 192 / calc(.22 + var(--scene-light) * .78)) 0 2px,rgb(255 186 97 / calc(.24 + var(--scene-light) * .76)) 3px,#81451d 5px,transparent 6px),radial-gradient(circle,rgb(255 240 192 / calc(.22 + var(--scene-light) * .78)) 0 2px,rgb(255 186 97 / calc(.24 + var(--scene-light) * .76)) 3px,#81451d 5px,transparent 6px),radial-gradient(circle,rgb(255 240 192 / calc(.22 + var(--scene-light) * .78)) 0 2px,rgb(255 186 97 / calc(.24 + var(--scene-light) * .76)) 3px,#81451d 5px,transparent 6px),radial-gradient(circle,rgb(255 240 192 / calc(.22 + var(--scene-light) * .78)) 0 2px,rgb(255 186 97 / calc(.24 + var(--scene-light) * .76)) 3px,#81451d 5px,transparent 6px);background-size:17px 17px;background-position:top left,bottom left,top left,top right;background-repeat:repeat-x,repeat-x,repeat-y,repeat-y;box-shadow:0 25px 45px #000c,0 0 43px rgb(255 160 72 / calc(var(--scene-light) * .55))}
+.theater[data-frame="classic"] .marquee-frame::before{inset:15px;border:2px solid #e2ae64;box-shadow:0 0 0 2px #4e2316}
+.theater[data-frame="classic"] .marquee-sign{background:linear-gradient(#691119,#2e0710);color:#fff1ce;border-color:#c19b5e}
+.theater[data-frame="minimal"] .marquee-frame{padding:7px;background:linear-gradient(140deg,#353940,#090b0e 46%,#272a31);border-color:#50545a;border-radius:2px;box-shadow:0 25px 42px #000b,0 0 24px rgb(220 230 240 / calc(var(--scene-light) * .20))}
+.theater[data-frame="minimal"] .marquee-frame::before{inset:2px;border:1px solid #444;box-shadow:none}
+.theater[data-frame="minimal"] .marquee-sign{background:#111318;border-color:#383a40;color:#f0f3f6}
+.theater[data-frame="neon"] .marquee-frame{padding:14px;border:1px solid #f294fc;background:linear-gradient(145deg,#272842,#10101b 30%,#302c4a 70%,#151122);box-shadow:0 25px 45px #000b,0 0 45px rgb(225 56 255 / calc(var(--scene-light) * .65))}
+.theater[data-frame="neon"] .marquee-frame::before{inset:5px;border:2px solid #e89afa;box-shadow:0 0 8px rgb(229 76 255 / var(--scene-light)),inset 0 0 8px rgb(81 199 255 / var(--scene-light))}
+.theater[data-frame="neon"] .marquee-sign{background:#18091d;color:#f9dfff;border-color:#ef78f7;text-shadow:0 0 10px rgb(255 94 239 / var(--scene-light))}
+.theater[data-frame="walnut"] .marquee-frame{padding:19px;background:repeating-linear-gradient(92deg,#2b180c55 0 1px,#ac774215 2px 3px,#4d2f1c33 4px 7px),linear-gradient(125deg,#815132,#3e2416 24%,#98643e 55%,#4d2e1c 78%,#70462a);border-color:#ad8054;box-shadow:0 25px 50px #000b,0 0 25px rgb(255 197 130 / calc(var(--scene-light) * .23))}
+.theater[data-frame="walnut"] .marquee-frame::before{border:1px solid #a57446;box-shadow:0 0 0 2px #332116}
+.theater[data-frame="walnut"] .marquee-sign{background:#21160f;border-color:#9a7048;color:#ffdfb7}
+.scene-editor{margin:0 0 18px;padding:18px 0 20px;border-block:1px solid var(--line)}.scene-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:14px}.scene-controls label{display:flex;flex-direction:column;gap:6px;color:var(--muted);font-size:12px;font-weight:650}.scene-controls label :is(input,select){width:100%;font-size:14px;color:var(--text);font-weight:400}.scene-controls input[type="range"]{accent-color:var(--accent);padding:10px 0;border:none}.scene-editor .actions{margin-top:15px}.preset-controls{display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-top:14px}.preset-controls label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:6px;min-width:140px;flex:1}.preset-controls label :is(select,input){width:100%;font-size:14px}.preset-controls button{padding:11px 13px}.scene-editor h3{margin-bottom:12px}.scene-note{font-size:13px;color:var(--muted);margin-top:10px}
+@media(max-width:800px){.feature.theater{grid-template-columns:minmax(150px,230px) minmax(0,1fr);gap:24px;min-height:390px;padding:28px 22px}.theater::after{background:linear-gradient(90deg,#08090d20,#08090da0 54%,#08090de0),linear-gradient(0deg,var(--base),transparent 10%)}}
+@media(max-width:560px){.toolbar input{flex:1 0 100%}.toolbar select{flex:1;min-width:145px}.feature.theater{grid-template-columns:1fr;gap:26px;padding:28px 22px 40px;text-align:center}.theater .marquee-frame{max-width:230px}.theater .feature-copy .actions{justify-content:center}.theater::after{background:linear-gradient(0deg,var(--base),#08090df0 18%,#08090da0 55%,transparent 85%)}.theater .feature-copy h2{font-size:34px}.scene-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <script src="./movie-night.js" defer></script>
 </head>
@@ -36,10 +76,23 @@ dialog{color:var(--text);background:var(--panel);border:1px solid var(--line);bo
 {{if .HasProfile}}
 {{if .IsPrimary}}
 <section id="household" class="household" aria-labelledby="household-title">
-<div class="household-top"><h2 id="household-title">Movie Night</h2><div class="actions"><button id="refresh-household" type="button">Refresh</button><button id="open-rotation" type="button" aria-haspopup="dialog" aria-controls="rotation-dialog" disabled>Family rotation</button></div></div>
+<div class="household-top"><h2 id="household-title">Movie Night</h2><div class="actions"><button id="refresh-household" type="button">Refresh</button><button id="open-scene" type="button" aria-expanded="false" aria-controls="scene-editor" disabled>Customize theater</button><button id="open-rotation" type="button" aria-haspopup="dialog" aria-controls="rotation-dialog" disabled>Family rotation</button></div></div>
 
 <div id="household-dashboard" class="dashboard" hidden>
-<article id="featured" class="feature unselected"><div id="feature-poster" class="poster feature-poster" hidden></div><div class="feature-copy"><div class="muted" id="feature-kicker">Next movie</div><h2 id="feature-title">Choose a movie</h2><p id="feature-meta"></p><p id="feature-overview"></p><div class="actions"><a id="start-movie" class="play" hidden>▶ Start movie</a><button id="mark-watched" type="button" hidden>Mark watched</button><button id="clear-feature" type="button" hidden>Clear selection</button><button id="browse-movies" type="button">Browse movies</button></div></div></article>
+<form id="scene-editor" class="scene-editor" hidden>
+<div class="scene-controls">
+<label>Poster frame<select id="scene-frame"><option value="deco">Art Deco</option><option value="multiplex">Multiplex</option><option value="classic">Classic marquee</option><option value="minimal">Minimalist</option><option value="neon">Neon</option><option value="walnut">Walnut</option></select></label>
+<label>Theater background<select id="scene-background"><option value="deco">Art Deco lobby</option><option value="modern">Modern cinema</option><option value="palace">Classic movie palace</option></select></label>
+<label>Background dimming <output id="scene-dim-value">55%</output><input id="scene-dim" type="range" min="30" max="90" value="55"></label>
+<label>Frame lighting <output id="scene-light-value">70%</output><input id="scene-light" type="range" min="0" max="100" value="70"></label>
+<label>Marquee signage<select id="scene-sign"><option value="auto">Automatic</option><option value="now">Now showing</option><option value="soon">Coming soon</option><option value="custom">Custom text</option><option value="off">None</option></select></label>
+<label id="scene-text-label" hidden>Custom signage<input id="scene-sign-text" maxlength="32" placeholder="Family movie night"></label>
+</div>
+<div class="preset-controls"><label>Scene presets<select id="scene-preset"><option value="">Choose a preset</option></select></label><button type="button" id="scene-remove" disabled>Delete preset</button><label>Save as preset<input id="scene-preset-name" maxlength="30" placeholder="My cinema"></label><button type="button" id="scene-save-preset">Save preset</button></div>
+<div class="actions"><button type="submit" class="primary" id="scene-save">Save scene</button><button type="button" id="scene-reset">Reset preview</button><button type="button" id="scene-cancel">Cancel</button></div>
+<p id="scene-status" class="scene-note" role="status"></p>
+</form>
+<article id="featured" class="feature theater unselected" data-frame="deco" data-background="deco"><div class="marquee-frame"><div class="marquee-inner"><div id="feature-poster" class="poster feature-poster">Movie Night</div></div><div id="marquee-sign" class="marquee-sign">Coming soon</div></div><div class="feature-copy"><div class="muted feature-kicker" id="feature-kicker">Next movie</div><h2 id="feature-title">Choose a movie</h2><p id="feature-meta"></p><p id="feature-overview"></p><div class="actions"><a id="start-movie" class="play" hidden>Start movie</a><button id="mark-watched" type="button" hidden>Mark watched</button><button id="clear-feature" type="button" hidden>Clear selection</button><button id="browse-movies" type="button">Browse movies</button></div></div></article>
 
 </div>
 <div class="household-status" id="household-status" role="status" aria-live="polite"></div>

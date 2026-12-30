@@ -33,7 +33,16 @@ var fontExt []byte
 //go:embed web/fonts/LICENSE
 var fontLicense []byte
 
-const version = "0.3.3"
+//go:embed web/theaters/deco.webp
+var theaterDeco []byte
+
+//go:embed web/theaters/modern.webp
+var theaterModern []byte
+
+//go:embed web/theaters/palace.webp
+var theaterPalace []byte
+
+const version = "0.4.0"
 
 var page = template.Must(template.New("movie-night").Parse(pageHTML))
 
@@ -73,6 +82,12 @@ func (r routes) Handle(ctx context.Context, req *pluginv1.HandleHTTPRequest) (*p
 		return response(http.StatusUnauthorized, "text/plain; charset=utf-8", []byte("Sign in through Silo to open Movie Night.")), nil
 	}
 	switch req.GetPath() {
+	case "/movie-night-theater-deco.webp":
+		return response(http.StatusOK, "image/webp", theaterDeco), nil
+	case "/movie-night-theater-modern.webp":
+		return response(http.StatusOK, "image/webp", theaterModern), nil
+	case "/movie-night-theater-palace.webp":
+		return response(http.StatusOK, "image/webp", theaterPalace), nil
 	case "/movie-night-connection", "/movie-night-connection-action", "/movie-night-catalog":
 		return r.handleConnection(ctx, req, viewer), nil
 	case "/movie-night-font.woff2":

@@ -59,6 +59,7 @@ type household struct {
 	Selected *movieRef      `json:"selected"`
 	History  []watchedEntry `json:"history"`
 	CanUndo  bool           `json:"can_undo"`
+	Scene    *sceneConfig   `json:"scene,omitempty"`
 }
 type stateResponse struct {
 	household
@@ -66,12 +67,13 @@ type stateResponse struct {
 	CSRF     string `json:"csrf"`
 }
 type stateAction struct {
-	Action   string    `json:"action"`
-	Revision *int64    `json:"revision"`
-	CSRF     string    `json:"csrf"`
-	Family   []string  `json:"family,omitempty"`
-	Picker   string    `json:"picker,omitempty"`
-	Movie    *movieRef `json:"movie,omitempty"`
+	Action   string       `json:"action"`
+	Revision *int64       `json:"revision"`
+	CSRF     string       `json:"csrf"`
+	Family   []string     `json:"family,omitempty"`
+	Picker   string       `json:"picker,omitempty"`
+	Movie    *movieRef    `json:"movie,omitempty"`
+	Scene    *sceneConfig `json:"scene,omitempty"`
 }
 type versionedStore interface {
 	ReadInstanceStateVersion(context.Context, string) (runtimehost.VersionedState, error)
@@ -129,6 +131,9 @@ func decodeHousehold(v runtimehost.VersionedState) (household, error) {
 			return s, errors.New("invalid household family")
 		}
 	}
+	if s.Scene != nil && validateScene(s.Scene) != nil {
+		return s, errors.New("invalid theater scene")
+	}
 	if s.Selected != nil && !validateMovie(s.Selected) {
 		return s, errors.New("invalid selected movie")
 	}
@@ -157,6 +162,15 @@ func transition(s household, a stateAction, now time.Time) (household, error) {
 		return s, errors.New("Set up your household first.")
 	}
 	switch a.Action {
+	case "scene":
+		if err := validateScene(a.Scene); err != nil {
+			return s, err
+		}
+		copy := *a.Scene
+		copy.Presets = slices.Clone(copy.Presets)
+		s.Scene = &copy
+		// Styling changes do not affect viewing history or its undo eligibility.
+		return s, nil
 	case "configure":
 		family, err := normalizeFamily(a.Family)
 		if err != nil {
@@ -326,7 +340,7 @@ func (r routes) handleState(ctx context.Context, req *pluginv1.HandleHTTPRequest
 // Check that the required method and path match before entering the state handler.
 func routeMethod(path string) string {
 	switch path {
-	case "/movie-night", "/movie-night.js", "/movie-night-context", "/movie-night-state", "/movie-night-connection", "/movie-night-catalog", "/movie-night-font.woff2", "/movie-night-font-ext.woff2", "/movie-night-font-license.txt":
+	case "/movie-night-theater-deco.webp", "/movie-night-theater-modern.webp", "/movie-night-theater-palace.webp", "/movie-night", "/movie-night.js", "/movie-night-context", "/movie-night-state", "/movie-night-connection", "/movie-night-catalog", "/movie-night-font.woff2", "/movie-night-font-ext.woff2", "/movie-night-font-license.txt":
 		return http.MethodGet
 	case "/movie-night-action", "/movie-night-connection-action":
 		return http.MethodPost

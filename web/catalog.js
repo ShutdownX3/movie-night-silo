@@ -66,6 +66,17 @@
   const actionURL = new URL("./movie-night-action", location.href);
   let household = null, stateSequence = 0, saving = false, editRevision = null, detailsRevision = null, detailChoice = null, featureSequence = 0, verifiedFeature = "";
   const contextURL = new URL("./movie-night-context", location.href);
+  const defaultLook={frame:"deco",background:"deco",dim:55,light:70,sign:"auto",sign_text:""};
+  const builtinScenes=[
+    ["Art Deco",{...defaultLook}],
+    ["Multiplex",{...defaultLook,frame:"multiplex",background:"modern",dim:52,light:65}],
+    ["Classic marquee",{...defaultLook,frame:"classic",background:"palace",dim:48,light:85}],
+    ["Minimalist",{...defaultLook,frame:"minimal",background:"modern",dim:68,light:30,sign:"off"}],
+    ["Neon",{...defaultLook,frame:"neon",background:"modern",dim:64,light:90}],
+    ["Private screening room",{...defaultLook,frame:"walnut",background:"deco",dim:63,light:45}]
+  ];
+  let sceneDraft=null,sceneEditRevision=null;
+  const copyScene = scene=>scene?{look:{...scene.look},presets:scene.presets.map(p=>({name:p.name,look:{...p.look}}))}:{look:{...defaultLook},presets:[]};
   const empty = node => node.replaceChildren();
   const setText = (id, value) => { $(id).textContent = value; if(id === "household-status" && primary) $("rotation-status").textContent = value; };
   function cancelSearch() { if(searchTimer !== null) { clearTimeout(searchTimer); searchTimer = null; } }
@@ -127,7 +138,7 @@
     cancelSearch(); connected=false; requestNumber++; detailNumber++; featureSequence++; verifiedFeature="";
     $("catalog").hidden=true; $("connect").hidden=false; empty($("grid")); empty($("detail-art"));
     if($("details").open)$("details").close();
-    if(primary){$("start-movie").hidden=true;empty($("feature-poster"));}
+    if(primary){$("start-movie").hidden=true;empty($("feature-poster"));$("feature-poster").textContent=household?.selected?.title||"Movie Night";}
     $("forget-connection").hidden=!connection?.configured;
     setText("connect-status",message(error));
   }
@@ -248,7 +259,7 @@
       nextCursor = payload.page?.has_more && typeof payload.page.next_cursor === "string" && payload.page.next_cursor !== cursors[page] ? payload.page.next_cursor : "";
       cursors.length = page + 1;
       const total = Number.isSafeInteger(payload.total) && payload.total_exact !== false ? payload.total : null;
-      setText("summary", movies.length ? (total !== null ? total.toLocaleString() + " movies" : movies.length + (movies.length===1?" movie on this page":" movies on this page")) : "No movies found. Try another search.");
+      setText("summary", movies.length ? (total !== null ? total.toLocaleString() + (total===1?" movie":" movies") : movies.length + (movies.length===1?" movie on this page":" movies on this page")) : "No movies found. Try another search.");
       $("paging").hidden = page === 0 && !nextCursor;
       $("previous").disabled = page === 0; $("next").disabled = !nextCursor;
       setText("page-number", "Page " + (page + 1));
@@ -314,7 +325,8 @@
     stateSequence++; household = null; saving = false; editRevision = null;
     $("household-dashboard").hidden = true; $("history-panel").hidden = true; $("family-editor").hidden = true;
     if($("rotation-dialog").open)$("rotation-dialog").close();
-    $("open-rotation").disabled = true; $("rotation-view").hidden=true;setText("household-title", "Movie Night");
+    $("open-rotation").disabled = true; $("open-scene").disabled=true;
+    closeScene(); $("rotation-view").hidden=true;setText("household-title", "Movie Night");
     empty($("rotation-list")); empty($("history-list"));
     setText("feature-title","Choose a movie"); setText("feature-meta",""); setText("feature-overview","");
   }
@@ -329,11 +341,11 @@
   }
   function setSaving(value) {
     saving = value;
-    for (const id of ["refresh-household","open-rotation","edit-family","save-family","save-picker","mark-watched","clear-feature","undo-watched","choose-movie"]) {
+    for (const id of ["refresh-household","open-rotation","open-scene","scene-save","scene-save-preset","scene-cancel","scene-reset","edit-family","save-family","save-picker","mark-watched","clear-feature","undo-watched","choose-movie"]) {
       const el=$(id); if (el) el.disabled=value;
     }
     if (!value && household) {
-      $("open-rotation").disabled = false; $("edit-family").disabled = false;
+      $("open-rotation").disabled = false; $("open-scene").disabled=!household.family.length; $("edit-family").disabled = false;
       $("save-picker").disabled = !!household.selected;
       $("picker-select").disabled = !!household.selected;
     }
@@ -343,6 +355,7 @@
     const previous = household; household=next;
     const initialized = next.family.length > 0;
     $("open-rotation").disabled = saving;
+    $("open-scene").disabled = saving || !initialized;
     $("open-rotation").textContent = initialized ? "Family rotation" : "Set up family";
     $("edit-family").disabled = saving;
     $("household-dashboard").hidden = !initialized;
@@ -364,6 +377,7 @@
     picker.value=next.picker; picker.disabled=!!next.selected; $("save-picker").disabled=saving||!!next.selected;
     setText("rotation-note",next.selected?"Clear the selection before changing the picker.":"Mark a movie watched to advance the rotation.");
     const film=next.selected;
+    applyScene(sceneDraft?.look || next.scene?.look || defaultLook);
     $("featured").classList.toggle("unselected",!film);
     $("mark-watched").hidden=!film; $("clear-feature").hidden=!film;
     $("browse-movies").hidden=false; $("browse-movies").textContent=film?"Change movie":"Browse movies";
@@ -371,12 +385,14 @@
     setText("feature-title",film?film.title:"Choose a movie");
     if(!film || film.id!==previous?.selected?.id) {
       featureSequence++; verifiedFeature=""; $("start-movie").hidden=true;
-      empty($("feature-poster")); $("feature-poster").hidden=!film;
-      if(film) $("feature-poster").textContent=film.title;
+      empty($("feature-poster")); $("feature-poster").hidden=false;
+      $("feature-poster").textContent=film?film.title:"Movie Night";
       setText("feature-meta",film?.year ? String(film.year) : "");
       setText("feature-overview",film?(connected?"Loading movie artwork…":"Connect to Silo to load artwork and start playback."):"Browse your library to select the next feature.");
     }
     if(film && connected && verifiedFeature!==film.id) loadFeatured(film);
+    // A disconnected profile still gets a framed title, never stale artwork.
+    if(!connected){$("feature-poster").hidden=false;if(!$("feature-poster").querySelector("img"))$("feature-poster").textContent=film?film.title:"Movie Night";}
     setText("history-heading","Viewing history ("+next.history.length+")");
     empty($("history-list"));
     if(!next.history.length) { const li=document.createElement("li");li.textContent="No movies marked watched yet."; $("history-list").append(li); }
@@ -386,6 +402,96 @@
       meta.textContent=record.picker+" · "+(Number.isNaN(date.getTime())?"":date.toLocaleDateString()); li.append(title,meta); $("history-list").append(li);
     }
     $("undo-watched").hidden=!next.can_undo;
+  }
+  function applyScene(look) {
+    const stage=$("featured");
+    if(!stage)return;
+    stage.dataset.frame=look.frame; stage.dataset.background=look.background;
+    stage.style.setProperty("--scene-dim",String(look.dim/100));
+    stage.style.setProperty("--scene-light",String(look.light/100));
+    const sign=$("marquee-sign");sign.hidden=look.sign==="off";
+    sign.textContent=look.sign==="custom"?(look.sign_text||"Movie Night"):look.sign==="now"?"Now showing":look.sign==="soon"?"Coming soon":household?.selected?"Now showing":"Coming soon";
+  }
+  function syncSceneControls(){
+    const look=sceneDraft.look;
+    $("scene-frame").value=look.frame;$("scene-background").value=look.background;
+    $("scene-dim").value=look.dim;$("scene-light").value=look.light;
+    $("scene-sign").value=look.sign;$("scene-sign-text").value=look.sign_text;
+    $("scene-text-label").hidden=look.sign!=="custom";
+    setText("scene-dim-value",look.dim+"%");setText("scene-light-value",look.light+"%");
+    applyScene(look);
+  }
+  function rebuildPresets(selected=""){
+    const list=$("scene-preset");empty(list);
+    const add=(value,name,parent=list)=>{const option=document.createElement("option");option.value=value;option.textContent=name;parent.append(option);};
+    add("","Choose a preset");
+    const built=document.createElement("optgroup");built.label="Theater presets";list.append(built);
+    builtinScenes.forEach(([name],i)=>add("builtin:"+i,name,built));
+    if(sceneDraft.presets.length){const custom=document.createElement("optgroup");custom.label="Your presets";list.append(custom);sceneDraft.presets.forEach((p,i)=>add("saved:"+i,p.name,custom));}
+    list.value=selected;$("scene-remove").disabled=!selected.startsWith("saved:");
+  }
+  function closeScene(){
+    sceneDraft=null;sceneEditRevision=null;$("scene-editor").hidden=true;$("open-scene").setAttribute("aria-expanded","false");
+    applyScene(household?.scene?.look||defaultLook);
+  }
+  function openScene(){
+    if(!household?.family.length||saving)return;
+    if(sceneDraft){closeScene();return;}
+    sceneDraft=copyScene(household.scene);sceneEditRevision=household.revision;
+    $("scene-editor").hidden=false;$("open-scene").setAttribute("aria-expanded","true");
+    $("scene-preset-name").value="";setText("scene-status","");syncSceneControls();rebuildPresets();
+  }
+  function readLook(){
+    return {frame:$("scene-frame").value,background:$("scene-background").value,dim:Number($("scene-dim").value),light:Number($("scene-light").value),sign:$("scene-sign").value,sign_text:$("scene-sign-text").value.trim()};
+  }
+  async function saveScene(closeAfter,selected=""){
+    if(!sceneDraft||saving)return;
+    sceneDraft.look=readLook();
+    if(sceneDraft.look.sign==="custom"&&!sceneDraft.look.sign_text){setText("scene-status","Enter custom marquee text.");return;}
+    if(new TextEncoder().encode(sceneDraft.look.sign_text).length>96){setText("scene-status","Shorten the custom text.");return;}
+    const save=copyScene(sceneDraft);
+    if(await mutate("scene",{scene:save},sceneEditRevision)){
+      if(closeAfter){closeScene();return;}
+      sceneDraft=copyScene(household.scene);sceneEditRevision=household.revision;syncSceneControls();rebuildPresets(selected);setText("scene-status","Scene preferences saved.");
+    }
+  }
+  function wireScene(){
+    $("open-scene").addEventListener("click",openScene);
+    $("scene-cancel").addEventListener("click",closeScene);
+    $("scene-editor").addEventListener("submit",e=>{e.preventDefault();saveScene(true);});
+    for(const id of ["scene-frame","scene-background","scene-dim","scene-light","scene-sign","scene-sign-text"]){
+      $(id).addEventListener("input",()=>{
+        if(!sceneDraft||saving)return;
+        sceneDraft.look=readLook();$("scene-text-label").hidden=sceneDraft.look.sign!=="custom";
+        setText("scene-dim-value",sceneDraft.look.dim+"%");setText("scene-light-value",sceneDraft.look.light+"%");applyScene(sceneDraft.look);
+      });
+    }
+    $("scene-preset").addEventListener("change",()=>{
+      if(!sceneDraft||saving)return;
+      const value=$("scene-preset").value;
+      const [type,index]=value.split(":");
+      const look=type==="builtin"?builtinScenes[Number(index)]?.[1]:type==="saved"?sceneDraft.presets[Number(index)]?.look:null;
+      if(look){sceneDraft.look={...look};syncSceneControls();}
+      $("scene-remove").disabled=type!=="saved";
+    });
+    $("scene-reset").addEventListener("click",()=>{if(sceneDraft){sceneDraft.look={...defaultLook};syncSceneControls();rebuildPresets();}});
+    $("scene-save-preset").addEventListener("click",()=>{
+      if(!sceneDraft||saving)return;
+      const name=$("scene-preset-name").value.trim();
+      if(!name||new TextEncoder().encode(name).length>60){setText("scene-status","Enter a preset name (up to 60 bytes).");return;}
+      const look=readLook();
+      if(look.sign==="custom"&&!look.sign_text){setText("scene-status","Enter custom marquee text first.");return;}
+      let index=sceneDraft.presets.findIndex(p=>p.name.toLowerCase()===name.toLowerCase());
+      if(index>=0&&!confirm("Replace this saved preset?"))return;
+      if(index<0){if(sceneDraft.presets.length>=12){setText("scene-status","You can save up to 12 presets.");return;}index=sceneDraft.presets.length;}
+      sceneDraft.presets[index]={name,look};saveScene(false,"saved:"+index);
+    });
+    $("scene-remove").addEventListener("click",()=>{
+      if(!sceneDraft||saving)return;
+      const value=$("scene-preset").value;if(!value.startsWith("saved:"))return;
+      const index=Number(value.slice(6));if(!sceneDraft.presets[index]||!confirm("Delete this saved scene preset?"))return;
+      sceneDraft.presets.splice(index,1);rebuildPresets();saveScene(false);
+    });
   }
   function openRotation() {
     if(!household || saving)return;
@@ -453,6 +559,7 @@
     }
   }
   if(primary) {
+    wireScene();
     $("refresh-household").addEventListener("click",refreshHousehold);
     $("open-rotation").addEventListener("click",openRotation);
     $("close-rotation").addEventListener("click",()=>$("rotation-dialog").close());
@@ -483,7 +590,7 @@
   async function revalidate() {
     if (!connected && !primary) return;
     const g = generation;
-    try { await checkContext(); if(primary && g===generation && !saving && $("family-editor").hidden) refreshHousehold(); } catch (error) { if (g === generation) reset(message(error)); }
+    try { await checkContext(); if(primary && g===generation && !saving && $("family-editor").hidden && !sceneDraft) refreshHousehold(); } catch (error) { if (g === generation) reset(message(error)); }
   }
   initializeConnection();
   setInterval(revalidate, 45000);
