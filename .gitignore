@@ -1,0 +1,8 @@
+/plugin
+/manifest-release.json
+/*.zip
+/*.bundle
+/node_modules/
+.env
+.env.*
+*.log
