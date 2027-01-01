@@ -19,3 +19,10 @@ jobs:
       - run: go test ./...
       - run: go vet ./...
       - run: node --test tests/catalog.test.cjs
+      - name: Build Linux amd64 plugin
+        run: bash scripts/build-release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: movie-night-linux-amd64
+          path: dist/*.zip
+          if-no-files-found: error

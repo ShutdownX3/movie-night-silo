@@ -1,4 +1,6 @@
-# Movie Night for Silo — v0.5.0
+# Movie Night for Silo — detailed guide
+
+For changes in v0.5.1, see [CHANGELOG](../CHANGELOG.md). This guide retains the v0.5.0 behavioral details.
 
 Native Silo web plugin for household movie rotation, movie selection and viewing history.
 Target: Silo build-4006 (server source 99a7e168d6c2af4f7847b566bf4492939e7f22bb), Linux amd64, TrueNAS. Silo SDK v0.44.0, Go 1.27.5.
@@ -30,7 +32,7 @@ Supports the actual deterministic Silo movie IDs (movie-tmdb-..., movie-imdb-tt.
 ## Upgrade
 1. Back up Silo's configuration/database. This is unsigned community plugin code; install only if you trust its source.
 2. As an administrator, open **Admin > Plugins > Catalog > Install from a file**.
-3. Upload the intact movie-night-silo-v0.5.0-linux-amd64.zip. It has the same plugin ID, community.movie-night, and replaces the installed v0.4.2 release with backward-readable household data. Do not extract the ZIP or install it via the TrueNAS shell.
+3. Upload the intact movie-night-silo-v0.5.1-linux-amd64.zip. It has the same plugin ID, community.movie-night, and replaces the installed v0.5.0 or v0.4.2 release with backward-readable household data. Do not extract the ZIP or install it via the TrueNAS shell.
 4. Enable Movie Night if necessary, return to the main Silo UI and reopen Movie Night using the primary profile.
 5. If not already configured, enter family member names, separated by commas, in turn order; save. The first person becomes the current picker. Reorder using Family rotation > Edit family, or use the picker menu when no movie is selected. These names are local participants until linked with an invitation.
 6. The saved catalog connection should reconnect automatically. If prompted, connect your existing dedicated catalog:read API key. The same key used in v0.2.0 works. If needed, in Silo Settings > API Keys create a key with only catalog:read, bound to the current profile. Enter it once and click Save & connect. Subsequent reloads automatically connect using the saved server-side credential. Forget saved key removes the saved connection but does not revoke the key in Silo.
@@ -58,7 +60,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64=v1 go build -buildvcs=false -trimp
 ./plugin manifest > manifest-release.json
 MOVIE_NIGHT_BINARY=./plugin go test -run TestPluginHandshake -v
 ```
-The ZIP contains the executable named plugin and its generated manifest named manifest.json at the archive root. Do not substitute the embedded manifest with its checksum placeholder.
+Run `bash scripts/build-release.sh` on Linux amd64 to create the ZIP. It contains the executable named plugin and its generated manifest named manifest.json at the archive root, together with license notices. Do not substitute the embedded manifest with its checksum placeholder.
 
 Optional DOM integration test (install jsdom 26 in a temporary location; no production dependency):
 ```sh

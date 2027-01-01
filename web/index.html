@@ -12,7 +12,7 @@
 :root[data-theme="light"]{color-scheme:light;--base:#f4f4f5;--panel:#fff;--text:#18181b;--muted:#62626b;--line:#dedee2;--input:#a1a1aa;--accent:#18181b;--accent-text:#18181b;--on-accent:#fff;--good:#236c41;--error:#a33126;--secondary:#eeeeef}
 *{box-sizing:border-box}body{margin:0;background:var(--base);color:var(--text);font:15px/1.5 "Plus Jakarta Sans",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 [hidden]{display:none!important}main{max-width:1440px;margin:0 auto;padding:clamp(24px,4vw,64px) clamp(16px,4vw,56px)}
-header{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:36px;flex-wrap:wrap}.brand{display:flex;align-items:center;gap:14px}.mark{width:48px;height:48px;display:grid;place-items:center;background:#d71920;color:#fff;border-radius:13px;font-size:25px;flex:none}
+header{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:36px;flex-wrap:wrap}.brand{display:flex;align-items:center;gap:14px}.mark{width:48px;height:48px;display:block;object-fit:contain;border-radius:11px;flex:none}
 h1,h2,h3,p{margin:0}h1{font-size:clamp(30px,4vw,42px);line-height:1.1;letter-spacing:-.045em;font-weight:700}h2{font-size:clamp(24px,3vw,30px);letter-spacing:-.035em}p{color:var(--muted)}.version,.muted{font-size:13px;color:var(--muted)}
 .profile{text-align:right}.profile strong{display:block;color:var(--text)}.profile a{display:inline-block;margin-top:4px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(18px,3vw,28px);max-width:650px}.panel p{margin:10px 0}.connect-form{margin-top:16px;display:flex;gap:10px;flex-wrap:wrap}.connect-form label{flex-basis:100%}
@@ -83,7 +83,7 @@ body{position:relative;isolation:isolate}
 <body>
 {{if .HasProfile}}<div id="cinema-backdrop" class="cinema-backdrop" data-background="deco" aria-hidden="true" hidden></div>{{end}}
 <main id="app" data-account-id="{{.AccountID}}" data-profile-id="{{.ProfileID}}" data-primary="{{.IsPrimary}}">
-<header><div class="brand"><div class="mark" aria-hidden="true">🍿</div><div><h1>Movie Night</h1><div class="version">v{{.Version}}</div></div></div><div class="profile"><span class="muted">Active household profile</span><strong>{{.Profile}}{{if .IsPrimary}} <span class="muted">(primary)</span>{{end}}</strong><span class="muted">Signed in as {{.Account}}</span><br><a href="/">Return to Silo</a></div></header>
+<header><div class="brand"><img class="mark" src="./movie-night-icon.webp" width="48" height="48" alt="" aria-hidden="true"><div><h1>Movie Night</h1><div class="version">v{{.Version}}</div></div></div><div class="profile"><span class="muted">Active household profile</span><strong>{{.Profile}}{{if .IsPrimary}} <span class="muted">(primary)</span>{{end}}</strong><span class="muted">Signed in as {{.Account}}</span><br><a href="/">Return to Silo</a></div></header>
 {{if .HasProfile}}
 <section id="household" class="household" aria-labelledby="household-title">
 <div class="household-top"><h2 id="household-title">Movie Night</h2><div class="actions"><button id="refresh-household" type="button">Refresh</button><button id="open-scene" type="button" aria-expanded="false" aria-controls="scene-editor" disabled>Customize theater</button><button id="open-rotation" type="button" aria-haspopup="dialog" aria-controls="rotation-dialog" disabled>Family rotation</button></div></div>

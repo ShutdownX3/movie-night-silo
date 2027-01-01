@@ -42,7 +42,10 @@ var theaterModern []byte
 //go:embed web/theaters/palace.webp
 var theaterPalace []byte
 
-const version = "0.5.0"
+//go:embed web/branding/movie-night.webp
+var iconWebP []byte
+
+const version = "0.5.1"
 
 var page = template.Must(template.New("movie-night").Parse(pageHTML))
 
@@ -82,6 +85,8 @@ func (r routes) Handle(ctx context.Context, req *pluginv1.HandleHTTPRequest) (*p
 		return response(http.StatusUnauthorized, "text/plain; charset=utf-8", []byte("Sign in through Silo to open Movie Night.")), nil
 	}
 	switch req.GetPath() {
+	case "/movie-night-icon.webp":
+		return response(http.StatusOK, "image/webp", iconWebP), nil
 	case "/movie-night-theater-deco.webp":
 		return response(http.StatusOK, "image/webp", theaterDeco), nil
 	case "/movie-night-theater-modern.webp":

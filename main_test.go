@@ -15,7 +15,7 @@ func TestManifest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(m.GetHttpRoutes()) != 14 || len(m.GetCapabilities()) != 1 {
+	if len(m.GetHttpRoutes()) != 15 || len(m.GetCapabilities()) != 1 {
 		t.Fatal("unexpected manifest routes/capabilities")
 	}
 	d := m.GetHttpRoutes()[0]
@@ -81,5 +81,25 @@ func TestRenderBrowserFixture(t *testing.T) {
 	}
 	if err := os.WriteFile(path, res.GetBody(), 0600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestIconRoute(t *testing.T) {
+	for _, tc := range []struct {
+		method  string
+		headers map[string]string
+		status  int32
+	}{
+		{"GET", nil, 401},
+		{"POST", map[string]string{"X-Silo-User-Id": "7"}, 405},
+		{"GET", map[string]string{"X-Silo-User-Id": "7"}, 200},
+	} {
+		res, err := (routes{}).Handle(context.Background(), &pluginv1.HandleHTTPRequest{Method: tc.method, Path: "/movie-night-icon.webp", Headers: tc.headers})
+		if err != nil || res.GetStatusCode() != tc.status {
+			t.Fatalf("icon status: %v; error: %v", res.GetStatusCode(), err)
+		}
+		if tc.status == 200 && (res.GetHeaders()["Content-Type"] != "image/webp" || len(res.GetBody()) < 12 || string(res.GetBody()[:4]) != "RIFF" || string(res.GetBody()[8:12]) != "WEBP") {
+			t.Fatal("invalid embedded icon")
+		}
 	}
 }
